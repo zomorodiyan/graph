@@ -96,7 +96,7 @@ export function PasteSubIcon() {
 }
 
 // A calendar page with "31" on it (Google Calendar style) — the "add to
-// calendar" button next to dated items (see Section.tsx).
+// calendar" button on the selection toolbar (see SelectionButtons.tsx).
 export function CalendarIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">

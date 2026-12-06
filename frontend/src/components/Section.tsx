@@ -4,8 +4,6 @@ import { parseLocalDate, daysUntil } from '../utils/dates'
 import { FAVORITE_TAG, tagColorIndex } from '../utils/tags'
 import { effectiveDate, describeRepeat } from '../utils/recurrence'
 import InlineItemEditor from './InlineItemEditor'
-import { CalendarIcon } from './icons'
-import { googleCalendarUrl } from '../utils/googleCalendar'
 
 // Per-item note disclosure triangle (see .context-toggle in App.css) — points
 // right when the note is hidden, rotates to point down when shown. A genuine
@@ -152,7 +150,8 @@ function formatDueDate(dueDate: string): string {
 }
 
 // Date + tags badges, shared by all three layers — hidden entirely in minimal
-// view. With onTagClick, each tag pill is a button: an ordinary tag pulls
+// view. ("Add to Google Calendar" is a button on the selection toolbar, not
+// a badge here — see SelectionButtons.tsx.) With onTagClick, each tag pill is a button: an ordinary tag pulls
 // its items into the search panel, a value tag ("2h", "$50") opens the
 // budget panel, a body-part tag the body panel (see GraphView's
 // handleTagClick); the favorite tag shows as a star.
@@ -167,22 +166,6 @@ function DateAndTagBadges({ item, path, minimal, onTagClick }: { item: Structure
         <span className={`item-due due-${getDueCategory(date)}`} title={repeat}>
           {formatDueDate(date)}{repeat && ' ↻'}
         </span>
-      )}
-      {date && (
-        <a
-          className="cal-add"
-          href={googleCalendarUrl(item) ?? undefined}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Add to Google Calendar"
-          aria-label="Add to Google Calendar"
-          // Stop pointerdown too, like the tag pills below — mobile rows
-          // capture the pointer on pointerdown (long-press gestures).
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <CalendarIcon />
-        </a>
       )}
       {item.tags && item.tags.length > 0 && (
         <span className="item-tags">
@@ -594,7 +577,6 @@ function Section({
                           {grandContextShown && (grandItem as StructureItem).context && (
                             <div
                               className="item-context"
-                              style={{ marginLeft: '0.5rem' }}
                               onClick={!isMobile ? (e) => {
                                 if (e.ctrlKey || e.metaKey) onToggleHighlight?.(grandPath)
                               } : undefined}
