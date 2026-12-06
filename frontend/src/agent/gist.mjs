@@ -131,4 +131,6 @@ async function main() {
   process.exit(1)
 }
 
-main().catch(err => { console.error('Error:', err.message); process.exit(1) })
+// exitCode rather than exit(): on Windows, Node 24 asserts when exit() runs
+// while a failed fetch's handle is still closing.
+main().catch(err => { console.error('Error:', err.message); process.exitCode = 1 })

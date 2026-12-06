@@ -39,7 +39,7 @@ function AgentAccessGuide({ onClose }: AgentAccessGuideProps) {
       `My graphs live in GitHub gist ${gistId || '<id>'} (description "Knowledge Graph Data"). Read ${skill} first — it explains the format and how to write back.`,
     ].join('\n')
     return [
-      { id: 'anywhere', label: 'From anywhere, no shell — add the connector to the agent, then paste this', content: anywhere },
+      { id: 'anywhere', label: 'No shell needed (Claude.ai, a phone): in the agent\'s settings add GitHub\'s MCP server as a connector, then paste this into the chat', content: anywhere },
       { id: 'setup', label: 'With a shell: one-time setup — run in your own terminal (copy your token to the clipboard first)', content: SETUP_COMMAND },
       { id: 'skill', label: 'Save as ~/.claude/skills/graph/SKILL.md', content: SKILL_MD, download: 'SKILL.md' },
       { id: 'script', label: 'Save as ~/.claude/skills/graph/scripts/gist.mjs', content: GIST_MJS, download: 'gist.mjs' },
