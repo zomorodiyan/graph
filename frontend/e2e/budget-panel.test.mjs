@@ -1,6 +1,7 @@
-// Budget panel: a value tag pill (2h, $50) opens the page's items as shares
-// of a pool — the page item's own value, or the graph's budget at the root —
-// with +/- buttons that edit the tags one token at a time.
+// Budget panel: a value tag pill (2h, $50, 580kcal) opens the page's items
+// as shares of a pool — the page item's own value, or the graph's budget at
+// the root — with +/- buttons that edit the tags one token at a time. Hours
+// and money are the named kinds; any other unit gets the same panel.
 import { BASE, check, done, launch, shot, seed } from './helpers.mjs'
 
 const it = (title, tags, children = {}) => ({ title, ...(tags && { tags }), children })
@@ -14,10 +15,21 @@ const week = {
   tuesday: it('Tuesday', ['8h'], { standup: it('Standup', ['0.5h']) }),
   money: it('Money', ['$300'], { rent: it('Rent', ['$120']), fun: it('Fun', ['$60']) }),
 }
+// A nutrition page: calories and grams of protein, two units the app has
+// never heard of.
+const meals = {
+  nutrition: it('Nutrition', ['2325kcal', '124g'], {
+    breakfast: it('Breakfast', ['580kcal', '31g']),
+    lunch: it('Lunch', ['815kcal', '43g']),
+    dinner: it('Dinner', ['700kcal', '37g']),
+    snacks: it('Snacks', ['230kcal', '13g']),
+    hydration: it('Hydration'),
+  }),
+}
 
 const browser = await launch()
 const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } })
-await seed(ctx, { week }, { 'active-depth': '3' })
+await seed(ctx, { week, meals }, { 'active-depth': '3' })
 const p = await ctx.newPage()
 const errors = []
 p.on('pageerror', e => errors.push(e.message))
@@ -100,6 +112,46 @@ await p.locator('.budget-kind button').first().click()
 await p.waitForSelector('.budget-panel[data-kind="hours"]')
 check('switching kind: hours at the root', (await poolText()) === '20h · set budget', await poolText())
 check('text format keeps the edited tags', /^# Monday #12h$/m.test(await p.evaluate(async () => (await import('/src/api/localClient.ts')).fetchStructureText('week'))))
+
+// Any other unit works the same way: calories and grams on a nutrition page
+const mealsStored = () => p.evaluate(() => JSON.parse(localStorage.getItem('offline_graph_meals')).structure)
+const kindButtons = () => p.$$eval('.budget-kind button', els => els.map(e => e.textContent.trim()).join())
+await p.goto(BASE + '/g/meals/nutrition')
+await p.waitForSelector('.item-title')
+await p.locator('.items-grid .tag-pill-clickable', { hasText: /^580kcal$/ }).click()
+await p.waitForSelector('.budget-panel[data-kind="kcal"]')
+check("a kcal tag opens a kcal budget: the page item's own kcal is the pool", (await poolText()) === '2325kcal of 2325kcal · 0kcal left', await poolText())
+check('kind switch lists every unit on the page, as text', (await kindButtons()) === 'kcal,g', await kindButtons())
+check('rows: the four meals', (await rows()) === 'nutrition.breakfast,nutrition.lunch,nutrition.dinner,nutrition.snacks', await rows())
+check('the clicked meal is focused', (await p.locator('.budget-row.focus[data-path="nutrition.breakfast"]').count()) === 1)
+await step('nutrition.breakfast', '+')
+await p.waitForTimeout(300)
+let m = await mealsStored()
+check('+ moves a round token (50kcal for a pool this size), in place', JSON.stringify(m.nutrition.children.breakfast.tags) === '["630kcal","31g"]', JSON.stringify(m.nutrition.children.breakfast.tags))
+check('over budget in kcal', (await poolText()) === '2375kcal of 2325kcal · 50kcal over', await poolText())
+await p.locator('.budget-kind button', { hasText: /^g$/ }).click()
+await p.waitForSelector('.budget-panel[data-kind="g"]')
+check('switching to grams', (await poolText()) === '124g of 124g · 0g left', await poolText())
+check('untagged items counted per unit', (await p.textContent('.budget-empty-toggle')).includes('1 without g'))
+await step('nutrition.snacks', '-')
+await p.waitForTimeout(300)
+m = await mealsStored()
+check('- takes 5g (a pool of 124) off the grams tag only', JSON.stringify(m.nutrition.children.snacks.tags) === '["230kcal","8g"]', JSON.stringify(m.nutrition.children.snacks.tags))
+await shot(p, 'budget-panel-units.png')
+
+// Root budget for a unit lives under budgets[unit] in the graph's metadata
+await p.goto(BASE + '/g/meals')
+await p.waitForSelector('.item-title')
+await p.locator('.items-grid .tag-pill-clickable', { hasText: /^2325kcal$/ }).click()
+await p.waitForSelector('.budget-panel[data-kind="kcal"]')
+check('root: no kcal budget yet', (await poolText()) === '2325kcal · set budget', await poolText())
+await p.click('.budget-pool-text')
+await p.fill('.budget-input', '2500')
+await p.press('.budget-input', 'Enter')
+await p.waitForTimeout(300)
+const mealsMeta = await p.evaluate(() => JSON.parse(localStorage.getItem('offline_meta_meals')))
+check('root budget for a unit saved under budgets', mealsMeta.budgets?.kcal === 2500 && mealsMeta.hours_budget === undefined, JSON.stringify(mealsMeta))
+check('root kcal pool text', (await poolText()) === '2325kcal of 2500kcal · 175kcal left', await poolText())
 
 // Phone: the bar sits at the bottom of the panel, above the search panel
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })

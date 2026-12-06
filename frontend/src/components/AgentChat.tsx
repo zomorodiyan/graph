@@ -490,8 +490,8 @@ function AgentChat() {
   // writes titles/notes to fit them (see lengthGuidance in agentClient.ts).
   const graphMeta = graphs?.find(g => g.name === graphName)
   const lengths = lengthPrefs(graphMeta)
-  // The graph's top-level budgets, for the agent (see agentClient.ts).
-  const budgets = { hours: graphMeta?.hours_budget, money: graphMeta?.money_budget }
+  // The graph's top-level budgets by kind, for the agent (see agentClient.ts).
+  const budgets = { hours: graphMeta?.hours_budget, money: graphMeta?.money_budget, ...graphMeta?.budgets }
 
   // ── Voice mode ──────────────────────────────────────────────────────────
   // Hands-free conversation: listen for one utterance, send it, read the

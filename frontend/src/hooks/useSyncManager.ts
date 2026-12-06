@@ -500,7 +500,7 @@ export function useSyncManager(queryClient: QueryClient) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function metaFrom(g: { display_name: string; description: string; icon: string; modified_at: string; title_length?: number; note_length?: number; hours_budget?: number; money_budget?: number }): GistGraphMeta {
+function metaFrom(g: { display_name: string; description: string; icon: string; modified_at: string; title_length?: number; note_length?: number; hours_budget?: number; money_budget?: number; budgets?: Record<string, number> }): GistGraphMeta {
   return {
     display_name: g.display_name,
     description: g.description,
@@ -510,6 +510,7 @@ function metaFrom(g: { display_name: string; description: string; icon: string; 
     ...(g.note_length !== undefined && { note_length: g.note_length }),
     ...(g.hours_budget !== undefined && { hours_budget: g.hours_budget }),
     ...(g.money_budget !== undefined && { money_budget: g.money_budget }),
+    ...(g.budgets && Object.keys(g.budgets).length > 0 && { budgets: g.budgets }),
   }
 }
 
@@ -537,6 +538,7 @@ async function pullGraph(
     note_length:  meta?.note_length,
     hours_budget: meta?.hours_budget,
     money_budget: meta?.money_budget,
+    budgets:      meta?.budgets,
   })
   await announceExternalChange(name, queryClient)
 }

@@ -7,12 +7,13 @@ import { MOBILE_QUERY } from '../../hooks/useBottomAnchor'
 import { useViewOptions } from '../../hooks/useViewOptions'
 import { usePanelContext } from '../../hooks/usePanelContext'
 import { ChevronDownIcon, ChevronRightIcon, ClockIcon, CoinIcon, XIcon } from '../../components/icons'
-import { ValueKind, formatValue, itemValue, withValue } from '../../utils/tags'
-import { BUDGET_META_KEY, BudgetNode, buildBudget, hasValues, stepFor } from '../../utils/budget'
+import { ValueKind, formatValue, itemValue, kindLabel, withValue } from '../../utils/tags'
+import { BudgetNode, buildBudget, rootBudget, rootBudgetUpdate, stepFor, valueKinds } from '../../utils/budget'
 
-// The budget panel's state, owned by GraphView so a value tag ("2h", "$50")
-// on any item can open it on that kind, focused on that item. Kept while
-// moving between pages of the same graph; reset when the graph changes.
+// The budget panel's state, owned by GraphView so a value tag ("2h", "$50",
+// "580kcal") on any item can open it on that kind, focused on that item.
+// Kept while moving between pages of the same graph; reset when the graph
+// changes.
 export function useBudgetPanel(graphName?: string) {
   // Which kind is shown — null while the panel is closed.
   const [kind, setKind] = useState<ValueKind | null>(null)
@@ -54,20 +55,27 @@ function colorOf(index: number, count: number): string {
   return count <= SERIES || index < SERIES - 1 ? `var(--series-${index + 1})` : 'var(--series-other)'
 }
 
-const KIND_LABEL: Record<ValueKind, string> = { hours: 'hours', money: 'money' }
 // The editing id for the pool itself (item paths never start with "~").
 const POOL = '~pool'
+
+// Hours and money have icons; any other unit shows as its own text.
+function KindMark({ kind }: { kind: ValueKind }) {
+  if (kind === 'hours') return <ClockIcon />
+  if (kind === 'money') return <CoinIcon />
+  return <span className="budget-kind-text">{kindLabel(kind)}</span>
+}
 
 // A page's items as spending out of a pool, like skill points in a game
 // (see utils/budget.ts for the model): the bar at the top is the pool, one
 // colored block per top-level item; the rows below are the legend, each
 // with its own bar on the same scale and +/- buttons that move one token
-// (half an hour, or a round amount of money) — which edits the item's
-// value tag. The pool is the page item's own value tag, or at the graph
-// root the graph's budget (its metadata); tapping it sets it. Branches
-// without a value of their own roll their children up and open to show
-// them; a branch with its own value is a pool for its children, shown as a
-// lighter track with the allocated part solid.
+// (half an hour, or a round amount of money, calories…) — which edits the
+// item's value tag. The pool is the page item's own value tag, or at the
+// graph root the graph's budget (its metadata); tapping it sets it.
+// Branches without a value of their own roll their children up and open to
+// show them; a branch with its own value is a pool for its children, shown
+// as a lighter track with the allocated part solid. One panel per kind of
+// value on the page (hours, money, kcal, g…), switched at the top.
 function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSaved }: BudgetPanelProps) {
   const { kind, setKind, open, setOpen, focus, close } = panel
   const navigate = useNavigate()
@@ -90,9 +98,12 @@ function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSa
   const pageItem = path && structure ? getItemByPath(structure, path) : null
   const items = useMemo(() => (path ? pageItem?.children : structure?.structure) ?? {}, [path, pageItem, structure])
   const nodes = useMemo(() => buildBudget(items, path, k), [items, path, k])
-  const kinds = useMemo(() => (['hours', 'money'] as ValueKind[]).filter(x => hasValues(items, x)), [items])
-  const showKinds = new Set([k, ...kinds]).size > 1
-  const pool = pageItem ? itemValue(pageItem, k) : graph?.[BUDGET_META_KEY[k]] ?? null
+  const kinds = useMemo(() => {
+    const present = valueKinds(items)
+    return present.includes(k) ? present : [k, ...present]
+  }, [items, k])
+  const showKinds = kinds.length > 1
+  const pool = pageItem ? itemValue(pageItem, k) : rootBudget(graph, k)
   const used = nodes.reduce((sum, n) => sum + n.total, 0)
   const over = pool !== null && used > pool + 1e-9
   const scale = Math.max(pool ?? 0, used) || 1
@@ -125,7 +136,7 @@ function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSa
       await setValue(path, amount)
       return
     }
-    await updateGraph(graphName, k === 'hours' ? { hours_budget: amount ?? undefined } : { money_budget: amount ?? undefined })
+    await updateGraph(graphName, rootBudgetUpdate(graph, k, amount))
     await queryClient.invalidateQueries({ queryKey: ['graphs'] })
   }
   // One token more or less; a rolled-up branch gets its own value, starting
@@ -174,7 +185,7 @@ function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSa
       ? `${fmt(used)} of ${fmt(pool)} used${over ? ` (${fmt(used - pool)} over)` : ` (${fmt(pool - used)} left)`}`
       : `${fmt(used)} in total, no budget set`
     const rows = valued.map(n => `${n.title} ${fmt(n.total)}${n.own !== null && n.allocated > 0 ? ` (${fmt(n.allocated)} allocated inside it)` : ''}`)
-    return `The ${KIND_LABEL[k]} budget panel is open for ${scope}: ${poolText}.${rows.length ? ` Items: ${rows.join(', ')}.` : ''}`
+    return `The ${kindLabel(k)} budget panel is open for ${scope}: ${poolText}.${rows.length ? ` Items: ${rows.join(', ')}.` : ''}`
   }, [k, pageItem, pool, used, over, nodes]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setPanelContext(summary)
@@ -242,11 +253,11 @@ function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSa
               <ChevronRightIcon />
             </button>
           )}
-          {editing === node.path ? valueInput(`${KIND_LABEL[k]} for ${node.title}`) : (
+          {editing === node.path ? valueInput(`${kindLabel(k)} for ${node.title}`) : (
             <button type="button" className="budget-value" onClick={() => startEdit(node.path, node.own)} title="Tap to type a value">{value}</button>
           )}
-          <button type="button" className="budget-step" onClick={() => bump(node, -1)} disabled={(node.own ?? node.total) <= 0} aria-label={`Less ${KIND_LABEL[k]} for ${node.title}`}>−</button>
-          <button type="button" className="budget-step" onClick={() => bump(node, 1)} aria-label={`More ${KIND_LABEL[k]} for ${node.title}`}>+</button>
+          <button type="button" className="budget-step" onClick={() => bump(node, -1)} disabled={(node.own ?? node.total) <= 0} aria-label={`Less ${kindLabel(k)} for ${node.title}`}>−</button>
+          <button type="button" className="budget-step" onClick={() => bump(node, 1)} aria-label={`More ${kindLabel(k)} for ${node.title}`}>+</button>
         </div>
         <div className="budget-bar">
           {hasPool && <div className="budget-bar-track" style={{ width: pct(node.own!), background: color }} />}
@@ -265,24 +276,25 @@ function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSa
       <div className="budget-row-head">
         <span className="budget-swatch" />
         <button type="button" className="budget-row-title" onClick={() => openItem(node.path)} title="Open in the graph">{node.title}</button>
-        <button type="button" className="budget-step" onClick={() => bump(node, 1)} aria-label={`Give ${node.title} ${KIND_LABEL[k]}`}>+</button>
+        <button type="button" className="budget-step" onClick={() => bump(node, 1)} aria-label={`Give ${node.title} ${kindLabel(k)}`}>+</button>
       </div>
     </div>
   )
 
   const scopeTitle = pageItem?.title ?? graph?.display_name ?? graphName
   const poolTitle = pageItem
-    ? `The budget is ${pageItem.title}'s own ${KIND_LABEL[k]} tag — tap to change it`
+    ? `The budget is ${pageItem.title}'s own ${kindLabel(k)} tag — tap to change it`
     : `The budget for this graph's top level — tap to change it`
   return (
     <div className={`tag-panel budget-panel${open ? ' open' : ''}`} data-kind={k}>
       <div className="tag-panel-bar" ref={barRef}>
         {showKinds ? (
           <span className="budget-kind" role="group" aria-label="Kind">
-            <button type="button" className={k === 'hours' ? 'active' : ''} onClick={() => setKind('hours')} title="Hours" aria-pressed={k === 'hours'}><ClockIcon /></button>
-            <button type="button" className={k === 'money' ? 'active' : ''} onClick={() => setKind('money')} title="Money" aria-pressed={k === 'money'}><CoinIcon /></button>
+            {kinds.map(kind => (
+              <button key={kind} type="button" className={k === kind ? 'active' : ''} onClick={() => setKind(kind)} title={kindLabel(kind)} aria-pressed={k === kind}><KindMark kind={kind} /></button>
+            ))}
           </span>
-        ) : (k === 'hours' ? <ClockIcon /> : <CoinIcon />)}
+        ) : <KindMark kind={k} />}
         <span className="tag-panel-title">{scopeTitle}</span>
         {editing === POOL ? valueInput('Budget') : (
           <button type="button" className={`budget-pool-text${over ? ' over' : ''}`} onClick={() => startEdit(POOL, pool)} title={poolTitle}>
@@ -307,10 +319,10 @@ function BudgetPanel({ panel, graphName, structure, path, graph, anchorRef, onSa
           </div>
           <div className="budget-rows">
             {valued.map((n, i) => renderRow(n, 0, colorOf(i, valued.length)))}
-            {valued.length === 0 && <div className="panel-note">Nothing here has {KIND_LABEL[k]} yet — tap + on an item to give it some.</div>}
+            {valued.length === 0 && <div className="panel-note">Nothing here has {kindLabel(k)} yet — tap + on an item to give it some.</div>}
             {empty.length > 0 && valued.length > 0 && (
               <button type="button" className="budget-empty-toggle" onClick={() => setShowEmpty(!showEmpty)} aria-expanded={showEmpty}>
-                {empty.length} without {KIND_LABEL[k]} {showEmpty ? '▴' : '▾'}
+                {empty.length} without {kindLabel(k)} {showEmpty ? '▴' : '▾'}
               </button>
             )}
             {(showEmpty || valued.length === 0) && empty.map(renderEmpty)}

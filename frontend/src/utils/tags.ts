@@ -16,13 +16,19 @@ export function tagColorIndex(tag: string): number {
   return hash % TAG_PALETTE_SIZE
 }
 
-// Value tags: "$50" is an amount of money, "1.5h" a time estimate. Ordinary
-// tags in storage, but grouped under the money/schedule auto tags below
-// instead of being listed one by one.
+// Value tags: a number with a unit — "1.5h" is hours, "$50" money, and any
+// other unit works the same way: "580kcal", "31g", "2.5L", "5km", "30min".
+// The unit is the letters after the number (or "$" before it); each unit is
+// its own kind, with its own budget panel and search group. Ordinary tags in
+// storage, but grouped under one auto tag per kind (below) instead of being
+// listed one by one. Hours and money are the two kinds with icons and their
+// own graph-level budget fields; every other kind is just its unit text.
 const MONEY_RE = /^\$(\d+(?:\.\d+)?)$/
-const HOURS_RE = /^(\d+(?:\.\d+)?)h$/
+const UNIT_RE = /^(\d+(?:\.\d+)?)([A-Za-z]+)$/
+// "1st", "2nd", "3rd", "4th"… are ordinals, not values.
+const ORDINAL_RE = /^\d+(?:st|nd|rd|th)$/
 export function isValueTag(tag: string): boolean {
-  return MONEY_RE.test(tag) || HOURS_RE.test(tag)
+  return valueOf(tag) !== null
 }
 
 // Bare-number tags ("1", "3.5") mean little on their own, so they're kept
@@ -39,7 +45,9 @@ export function isPersonTag(tag: string): boolean {
 // every render. The "~" can't appear in a user tag (see validateTagsValue),
 // so they can't collide with real ones. The date ranges count days from
 // today: 3days/7days/30days are nested (each includes the shorter ones),
-// long-term is everything later, history everything past.
+// long-term is everything later, history everything past. Besides the fixed
+// ones listed here, each value kind has its own group: "~money" and
+// "~schedule" (hours) by name, any other unit as "~<unit>" ("~kcal").
 const AUTO_TAG_LABELS: Record<string, string> = {
   '~today': 'Today',
   '~3days': '3days',
@@ -55,28 +63,45 @@ const AUTO_TAG_LABELS: Record<string, string> = {
 export const AUTO_TAGS = Object.keys(AUTO_TAG_LABELS)
 
 export function tagLabel(tag: string): string {
-  return AUTO_TAG_LABELS[tag] ?? tag
+  return AUTO_TAG_LABELS[tag] ?? (tag.startsWith('~') ? tag.slice(1) : tag)
+}
+
+// Whether a tag is one of the auto tags (fixed or a value kind's group).
+export function isAutoTag(tag: string): boolean {
+  return tag.startsWith('~')
+}
+
+// A value kind's search group ("~money", "~schedule", "~kcal").
+export function kindGroup(kind: ValueKind): string {
+  return kind === 'money' ? '~money' : kind === 'hours' ? '~schedule' : `~${kind}`
 }
 
 // Which search group a value tag stands for when typed or picked in the
 // search panel (see SearchPanel.tsx) — clicking one on an item opens the
 // budget panel instead (see GraphView's handleTagClick).
 export function tagTarget(tag: string): string {
-  return MONEY_RE.test(tag) ? '~money' : HOURS_RE.test(tag) ? '~schedule' : tag
+  const v = valueOf(tag)
+  return v ? kindGroup(v.kind) : tag
 }
 
-// The two kinds of value tag and what they carry (see BudgetPanel.tsx):
-// "1.5h" is hours, "$50" is money — a number with "h" after it, or "$"
-// before it. An item's own value is what it costs, or, when its children
-// carry values too, the budget they spend from (see utils/budget.ts).
-export type ValueKind = 'hours' | 'money'
+// A kind of value (see BudgetPanel.tsx): "hours" for "1.5h", "money" for
+// "$50", otherwise the unit itself ("kcal" for "580kcal", "g" for "31g").
+// An item's own value is what it costs, or, when its children carry values
+// too, the budget they spend from (see utils/budget.ts).
+export type ValueKind = string
 
 export function valueOf(tag: string): { kind: ValueKind; amount: number } | null {
   const m = tag.match(MONEY_RE)
   if (m) return { kind: 'money', amount: Number(m[1]) }
-  const h = tag.match(HOURS_RE)
-  if (h) return { kind: 'hours', amount: Number(h[1]) }
+  if (ORDINAL_RE.test(tag)) return null
+  const u = tag.match(UNIT_RE)
+  if (u) return { kind: u[2] === 'h' ? 'hours' : u[2], amount: Number(u[1]) }
   return null
+}
+
+// How a kind is named to the user: "hours", "money", or its unit.
+export function kindLabel(kind: ValueKind): string {
+  return kind
 }
 
 // An item's own value of one kind — its first such tag — or null.
@@ -93,9 +118,9 @@ export function formatAmount(n: number): string {
   return String(+n.toFixed(2))
 }
 
-// "$20" / "1.5h" — the display form and the tag text are the same.
+// "$20" / "1.5h" / "580kcal" — the display form and the tag text are the same.
 export function formatValue(kind: ValueKind, n: number): string {
-  return kind === 'money' ? `$${formatAmount(n)}` : `${formatAmount(n)}h`
+  return kind === 'money' ? `$${formatAmount(n)}` : `${formatAmount(n)}${kind === 'hours' ? 'h' : kind}`
 }
 
 // The tags with this kind's value set to `amount`: the existing tag is
@@ -134,8 +159,10 @@ function autoTagsFor(item: StructureItem): string[] {
       else out.push('~longterm')
     }
   }
-  if (item.tags?.some(t => MONEY_RE.test(t))) out.push('~money')
-  if (item.tags?.some(t => HOURS_RE.test(t))) out.push('~schedule')
+  for (const t of item.tags ?? []) {
+    const v = valueOf(t)
+    if (v && !out.includes(kindGroup(v.kind))) out.push(kindGroup(v.kind))
+  }
   if (item.tags?.some(isPersonTag)) out.push('~people')
   if (item.repeat && parseDays(item.repeat)) out.push('~routine')
   return out
@@ -161,15 +188,16 @@ export function countTags(trees: Record<string, StructureItem>[]): Map<string, n
 }
 
 // The tags worth listing: favorite first, then the auto tags in their fixed
-// order, then people, then the rest — each group by most-used, then
-// alphabetically. Value tags are left out — money/schedule stand in for them
-// — and so are bare numbers.
+// order, then the other value kinds' groups, then people, then the rest —
+// each group by most-used, then alphabetically. Value tags are left out —
+// their kind's group stands in for them — and so are bare numbers.
 export function sortTags(counts: Map<string, number>): string[] {
   const rank = (tag: string) =>
     tag === FAVORITE_TAG ? -1
       : AUTO_TAGS.includes(tag) ? AUTO_TAGS.indexOf(tag)
-      : isPersonTag(tag) ? AUTO_TAGS.length
-      : AUTO_TAGS.length + 1
+      : isAutoTag(tag) ? AUTO_TAGS.length
+      : isPersonTag(tag) ? AUTO_TAGS.length + 1
+      : AUTO_TAGS.length + 2
   return [...counts]
     .filter(([tag]) => !isValueTag(tag) && !NUMBER_RE.test(tag))
     .sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -195,13 +223,13 @@ export function matchesText(item: StructureItem, text: string): boolean {
 // here can come from different real parents, so real keys could collide) —
 // realPaths maps each rendered path back; keyPrefix keeps keys unique when
 // several graphs' results render side by side. Also totals the matches'
-// money/hour tags. `realBase` is the path of `tree`'s parent when the tree
-// is a subtree (a page's children), so realPaths stay absolute.
+// value tags per kind (`totals`, in the order the kinds first appear).
+// `realBase` is the path of `tree`'s parent when the tree is a subtree (a
+// page's children), so realPaths stay absolute.
 export function filterTree(tree: Record<string, StructureItem>, match: (item: StructureItem) => boolean, keyPrefix = 't', realBase = '') {
   const realPaths = new Map<string, string>()
   let count = 0
-  let money = 0
-  let hours = 0
+  const totals = new Map<ValueKind, number>()
   const build = (items: Record<string, StructureItem>, realBase: string, viewBase: string) => {
     const out: Record<string, StructureItem> = {}
     for (const [key, item] of Object.entries(items)) {
@@ -211,10 +239,8 @@ export function filterTree(tree: Record<string, StructureItem>, match: (item: St
         const viewPath = viewBase ? `${viewBase}.${viewKey}` : viewKey
         realPaths.set(viewPath, realPath)
         for (const t of item.tags ?? []) {
-          const m = t.match(MONEY_RE)
-          if (m) money += Number(m[1])
-          const h = t.match(HOURS_RE)
-          if (h) hours += Number(h[1])
+          const v = valueOf(t)
+          if (v) totals.set(v.kind, (totals.get(v.kind) ?? 0) + v.amount)
         }
         out[viewKey] = {
           ...item,
@@ -227,5 +253,5 @@ export function filterTree(tree: Record<string, StructureItem>, match: (item: St
     return out
   }
   const items = build(tree, realBase, '')
-  return { items, realPaths, count, money, hours }
+  return { items, realPaths, count, totals }
 }

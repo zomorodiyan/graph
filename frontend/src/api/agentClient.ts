@@ -125,18 +125,22 @@ Confirm. Say what you're proposing to delete before calling it, and don't
 assume it succeeded — you won't be told the outcome unless the user tells you
 in their next message, so if it matters, ask.
 
-Value tags: "$50" is an amount of money, "1.5h" a number of hours (a number
-followed by h: 1h, 2.0h, 0.5h, 0.33h). An item's own value is what it
-costs; an item with no value of its own costs what its descendants add up
-to. When an item has its own value AND its children carry values, its own
+Value tags: a number followed by a unit is a value of that unit — "1.5h"
+hours (1h, 2.0h, 0.5h, 0.33h), "580kcal" calories, "31g" grams, "2.5L",
+"5km", any unit the user likes — and "$50" is an amount of money. Each
+unit is its own kind. An item's own value is what it costs; an item with no
+value of its own costs what its descendants add up to. When an item has
+its own value AND its children carry values of the same kind, its own
 value is the budget those children spend from. Give an item at most one
-value of each kind, and put a shared budget on the parent rather than
+value of each kind, reuse the units the graph already uses (don't mix
+"kcal" and "cal"), and put a shared budget on the parent rather than
 repeating it on every child. The app has a budget panel: clicking a value
-tag shows the page's items as shares of a pool, game-style (tokens handed
-out to items, with +/- buttons that change the tags). The pool is the page
-item's own value, or at the graph root the graph's budget (set in the app;
-listed below when set). When the user talks about a budget, hours left,
-what something costs or how time is split, they likely mean these tags.
+tag shows the page's items as shares of a pool of that kind, game-style
+(tokens handed out to items, with +/- buttons that change the tags). The
+pool is the page item's own value, or at the graph root the graph's budget
+(set in the app; listed below when set). When the user talks about a
+budget, hours left, calories, what something costs or how time is split,
+they likely mean these tags.
 
 Body-part tags: a tag naming a part of the body puts the item on the app's
 body view — an anatomical figure with the page's tagged items laid over it,
@@ -160,14 +164,12 @@ split, add child items instead of writing one long note.`
 }
 
 // The open graph's top-level budgets (see GraphInfo.hours_budget /
-// money_budget in localClient.ts) — the pool the budget panel measures the
-// root items against. Nothing when none is set.
-function budgetGuidance(budgets: { hours?: number; money?: number }): string | null {
-  const parts: string[] = []
-  if (budgets.hours !== undefined) parts.push(`${formatValue('hours', budgets.hours)} of hours`)
-  if (budgets.money !== undefined) parts.push(`${formatValue('money', budgets.money)} of money`)
+// money_budget / budgets in localClient.ts), by kind — the pool the budget
+// panel measures the root items against. Nothing when none is set.
+function budgetGuidance(budgets: Record<string, number | undefined>): string | null {
+  const parts = Object.entries(budgets).filter((e): e is [string, number] => e[1] !== undefined).map(([kind, n]) => formatValue(kind, n))
   if (!parts.length) return null
-  return `This graph's top-level budget: ${parts.join(' and ')}, shared by its root items' value tags.`
+  return `This graph's top-level budget${parts.length > 1 ? 's' : ''}: ${parts.join(', ')} — shared by its root items' value tags of that kind.`
 }
 
 // When the user is talking rather than typing, the reply is read aloud by
@@ -257,7 +259,7 @@ function buildTools(
           context: { type: 'string', description: 'New free-text note. Pass an empty string to clear it.' },
           date: { type: 'string', description: 'New date, "YYYY-MM-DD" — means whatever the user wants (due, scheduled, logged). Pass an empty string to clear it.' },
           repeat: REPEAT_PARAM,
-          tags: { type: 'array', items: { type: 'string' }, description: 'Wholesale replacement for the item\'s tags (short labels: letters, numbers, dash, underscore, dot, optional leading $ or @. "$50" marks an amount of money, "1.5h" a time estimate, "@sara" a person). Pass an empty array to clear all tags.' },
+          tags: { type: 'array', items: { type: 'string' }, description: 'Wholesale replacement for the item\'s tags (short labels: letters, numbers, dash, underscore, dot, optional leading $ or @. "$50" marks an amount of money, "1.5h" hours, a number with any other unit ("580kcal", "31g") a value of that unit, "@sara" a person). Pass an empty array to clear all tags.' },
         },
         required: ['path'],
       },
@@ -284,7 +286,7 @@ function buildTools(
           context: { type: 'string', description: 'Optional free-text note.' },
           date: { type: 'string', description: 'Optional date, "YYYY-MM-DD".' },
           repeat: REPEAT_PARAM,
-          tags: { type: 'array', items: { type: 'string' }, description: 'Optional tags (short labels: letters, numbers, dash, underscore, dot, optional leading $ or @. "$50" marks an amount of money, "1.5h" a time estimate, "@sara" a person).' },
+          tags: { type: 'array', items: { type: 'string' }, description: 'Optional tags (short labels: letters, numbers, dash, underscore, dot, optional leading $ or @. "$50" marks an amount of money, "1.5h" hours, a number with any other unit ("580kcal", "31g") a value of that unit, "@sara" a person).' },
         },
         required: ['parent_path', 'name'],
       },
@@ -370,8 +372,8 @@ export interface AgentReplyOptions {
   // Preferred title/note lengths of the open graph (app defaults when none
   // is open) — see lengthGuidance above.
   lengths: { title: number; note: number }
-  // The graph's top-level budgets, if set (see budgetGuidance above).
-  budgets: { hours?: number; money?: number }
+  // The graph's top-level budgets by kind, if set (see budgetGuidance above).
+  budgets: Record<string, number | undefined>
   // The user is talking and will hear the reply (see VOICE_GUIDANCE).
   voice: boolean
   onMutate: () => void

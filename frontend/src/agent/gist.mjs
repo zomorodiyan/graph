@@ -84,8 +84,13 @@ async function cmdList(cfg) {
     // Preferred item lengths (characters) — the app's defaults unless the
     // user set their own for this graph. See "Preferred lengths" in SKILL.md.
     const lengths = `title ≤ ${m?.title_length ?? 40}, note ≤ ${m?.note_length ?? 200}`
-    // Top-level budgets, when set (see "Value tags and budgets" in SKILL.md).
-    const budget = [m?.hours_budget !== undefined && `${m.hours_budget}h`, m?.money_budget !== undefined && `$${m.money_budget}`].filter(Boolean).join(', ')
+    // Top-level budgets, when set (see "Value tags and budgets" in SKILL.md):
+    // hours, money, then any other unit.
+    const budget = [
+      m?.hours_budget !== undefined && `${m.hours_budget}h`,
+      m?.money_budget !== undefined && `$${m.money_budget}`,
+      ...Object.entries(m?.budgets ?? {}).map(([unit, n]) => `${n}${unit}`),
+    ].filter(Boolean).join(', ')
     console.log(`${name}${m ? `  — ${m.display_name} (modified ${m.modified_at})` : ''}  [${lengths}]${budget ? `  [budget ${budget}]` : ''}`)
   }
 }

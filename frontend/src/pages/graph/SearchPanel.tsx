@@ -4,7 +4,7 @@ import { MOBILE_QUERY } from '../../hooks/useBottomAnchor'
 import ItemResults from '../../components/ItemResults'
 import { ChevronDownIcon, SearchIcon } from '../../components/icons'
 import {
-  FAVORITE_TAG, countTags, sortTags, filterTree, hasAnyTag, matchesText, tagLabel, tagTarget, tagColorIndex,
+  FAVORITE_TAG, ValueKind, countTags, sortTags, filterTree, formatValue, hasAnyTag, matchesText, tagLabel, tagTarget, tagColorIndex,
 } from '../../utils/tags'
 
 // The search panel's state, owned by GraphView so an item's tag pill can
@@ -36,6 +36,11 @@ const TAG_QUERY_RE = /^[^\p{L}\p{N}\s]/u
 const tagMatches = (tag: string, text: string) =>
   tagLabel(tag).toLowerCase().includes(text) || (text.startsWith('$') && tag === '~money')
 const pillLabel = (t: string) => (t === FAVORITE_TAG ? '★ favorite' : tagLabel(t))
+// The results' value totals, money and hours first, then the other units in
+// the order they appear.
+const TOTAL_ORDER: ValueKind[] = ['money', 'hours']
+const sortedTotals = (totals: Map<ValueKind, number>) =>
+  [...totals].sort(([a], [b]) => (TOTAL_ORDER.includes(a) ? TOTAL_ORDER.indexOf(a) : TOTAL_ORDER.length) - (TOTAL_ORDER.includes(b) ? TOTAL_ORDER.indexOf(b) : TOTAL_ORDER.length))
 
 interface SearchPanelProps {
   panel: SearchPanelState
@@ -141,8 +146,7 @@ function SearchPanel({ panel, graphName, structure, anchorRef, onSaved, onTagCli
         {result && (
           <span className="search-panel-count">
             {result.count} {result.count === 1 ? 'item' : 'items'}
-            {result.money > 0 && ` · $${+result.money.toFixed(2)}`}
-            {result.hours > 0 && ` · ${+result.hours.toFixed(2)}h`}
+            {sortedTotals(result.totals).map(([kind, n]) => n > 0 && ` · ${formatValue(kind, n)}`)}
           </span>
         )}
         <button
