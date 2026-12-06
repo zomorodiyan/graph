@@ -562,7 +562,7 @@ Touch shortcuts for common actions.
 Two flat, optional fields per item: Date (a single date, no fraction or rollup) and Tags (short labels, hash-colored, cutting across the tree). Nothing set on an item ever affects how its parent renders.
 
 ## Mobile Interaction Rework #shipped
-On mobile: tap does nothing now — swipe-left on an item navigates into it, swipe-right navigates up the tree (same action no matter where you swipe, item or empty background), long-press opens the editor directly (no menu step). The hardware back button also steps up one level instead of exiting the graph. Pinch-zoom still resizes text, but no longer shifts where the layout reflows. Desktop click/right-click are unchanged. Adding a sub-item to a specific existing item no longer has its own swipe shortcut — right-click it (or long-press on mobile) from its parent's list and choose New.
+On mobile: tap anywhere on a card opens it, swipe-left on an item selects it (again to deselect), swipe-right navigates up the tree (same action no matter where you swipe, item or empty background), a swipe up or down scrolls — also when it starts on an item — and long-press picks an item up to drag it. Edit, add sub-item, copy and delete are buttons that appear once something is selected. The hardware back button also steps up one level instead of exiting the graph. Pinch-zoom still resizes text, but no longer shifts where the layout reflows. On desktop, click opens and right-click or Ctrl/Cmd+click selects.
 
 # Agent Access
 ## Access Guide
@@ -575,7 +575,7 @@ Agents read and write the same Gist-backed structure the app itself uses.
 Bottom-anchored chat, Telegram-style — a toggle button on every view opens a panel with a message list and a textbox that shifts up above the on-screen keyboard when focused. Bring-your-own Anthropic API key, called directly from the browser (billed to the user, not this app). The agent has tools to look at, edit, and add items anywhere in the current graph — not just what's on screen — and edits show up live as it makes them. Deferred: fine-tuning how it talks about items (plain language vs. raw Markdown), voice input.
 
 ## Item Highlighting #shipped
-A two-way "point at an item" channel alongside editing. User highlights an item — tap on mobile, Ctrl/Cmd+click on desktop — and it's included as context on the next message. The agent highlights back via its own tool, in a different color; both can apply to the same item at once. Ephemeral — not saved with the graph.
+A two-way "point at an item" channel alongside editing. User highlights an item — swipe left on mobile, right-click or Ctrl/Cmd+click on desktop — and it's included as context on the next message. The agent highlights back via its own tool, in a different color; both can apply to the same item at once. Ephemeral — not saved with the graph.
 
 # Platform
 ## PWA Install

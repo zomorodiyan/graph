@@ -36,7 +36,7 @@ interface SectionProps {
   onItemClick: (path: string) => void
   // Plain click on a level-1 title (desktop only) — "descend into this
   // item's own children" navigation instead, a no-op on a leaf item (same
-  // target handleNavigateInto/mobile's swipe-left already use).
+  // target mobile's tap on the card uses, see onCardTap).
   onItemEnter: (path: string) => void
   onEditClick: (path: string, name: string, data: StructureItem) => void
   editingPath?: string | null
@@ -54,16 +54,22 @@ interface SectionProps {
   onSubCreateSave?: (parentPath: string, data: UpdatePayload) => void
   onSubCreateCancel?: () => void
   // Two-way "point at an item" channel with the agent chat (see
-  // useHighlights.ts) — desktop: click the row background (not the title,
-  // which keeps its own click); mobile: a plain tap (long-press starts a
-  // drag instead). userHighlights/agentHighlights are absolute paths, same
-  // format as itemPath/childPath/grandPath below.
+  // useHighlights.ts) — desktop: right-click or Ctrl/Cmd+click the row;
+  // mobile: swipe left on the row (a page-level gesture, see usePageSwipe.ts
+  // — it finds the row by its data-select-path below, so it doesn't come
+  // through this prop). userHighlights/agentHighlights are absolute paths,
+  // same format as itemPath/childPath/grandPath below.
   onToggleHighlight?: (path: string) => void
+  // Mobile: a tap anywhere on the card — any row, note or gap, but not a
+  // tag pill or a note triangle, which keep their own tap. GraphView opens
+  // the card's item with it. Without it a row's tap is whatever
+  // makeDragGestureHandlers' own onClick does (the panels: open that row).
+  onCardTap?: (path: string) => void
   // Mobile long-press-to-drag (see useDragGesture.ts) — built and owned by
   // GraphView (it has the reorder/nest state and functions this ultimately
   // drives), passed down so all three row levels share the same gesture
   // recognizer instead of each Section instance running its own.
-  makeDragGestureHandlers?: (itemPath: string, onTap: () => void) => Record<string, unknown>
+  makeDragGestureHandlers?: (itemPath: string) => Record<string, unknown>
   userHighlights?: Set<string>
   agentHighlights?: Set<string>
   // Items the agent has proposed deleting (see request_delete_items in
@@ -180,7 +186,7 @@ function DateAndTagBadges({ item, path, minimal, onTagClick }: { item: Structure
                 title={`Show all items tagged ${tag}`}
                 // Stop pointerdown too, not just click — mobile rows capture the
                 // pointer on pointerdown (see useDragGesture.ts), which would
-                // retarget this tap's click to the row and toggle its highlight.
+                // retarget this tap's click to the row, and from there open the card.
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); onTagClick(tag, path) }}
               >
@@ -212,6 +218,7 @@ function Section({
   onSubCreateSave,
   onSubCreateCancel,
   onToggleHighlight,
+  onCardTap,
   makeDragGestureHandlers,
   userHighlights,
   agentHighlights,
@@ -243,19 +250,25 @@ function Section({
   const sectionRef = useRef<HTMLDivElement>(null)
 
   const showLoading = isPending
-  // Mobile gesture vocabulary: swipe-left anywhere on the page navigates
-  // into whichever item is at that height (see GraphView's usePageSwipe),
-  // swipe-right navigates back up the tree, long-press starts a drag (see
+  // Mobile gesture vocabulary: a tap anywhere on the card opens it
+  // (onCardTap), swipe-left on a row selects that row and swipe-right
+  // navigates back up the tree (both page-level, see GraphView's
+  // usePageSwipe), a swipe up or down scrolls, long-press starts a drag (see
   // makeDragGestureHandlers, passed down from GraphView since it owns the
-  // reorder/nest state and functions), a plain tap toggles highlight, and
-  // editing moves to the selection toolbar's Edit button instead (long-press
-  // can't mean both "open the editor" and "start a drag"). Desktop: plain
+  // reorder/nest state and functions), and editing is the selection
+  // toolbar's Edit button (long-press can't mean both "open the editor" and
+  // "start a drag"). Desktop: plain
   // click navigates (into a level-1 item's own children via onItemEnter, or
   // promoting a level-2/3 item to the top via onItemClick — a no-op on a
   // leaf level-1 item), right-click or Ctrl/Cmd+click toggles highlight
   // (the selection toolbar then acts on it), Shift/Alt+click opens the
   // editor directly.
   const isMobile = !editInline
+  // A click the row already dealt with (the one after a long-press drag) or
+  // that a pill/triangle kept to itself never gets here as a tap.
+  const cardTap = isMobile && onCardTap
+    ? (e: React.MouseEvent) => { if (!e.defaultPrevented) onCardTap(itemPath) }
+    : undefined
   // Right-click selects (only where selection exists — elsewhere, like the
   // tag view, the browser's own menu is left alone).
   const selectOnRightClick = (e: React.MouseEvent, path: string) => {
@@ -270,20 +283,18 @@ function Section({
 
   if (showRaw && rawText !== undefined) {
     return (
-      <div className="section" ref={sectionRef}>
-        <pre className="section-raw" data-item-path={itemPath}>{rawText}</pre>
+      <div className="section" ref={sectionRef} onClick={cardTap}>
+        <pre className="section-raw">{rawText}</pre>
       </div>
     )
   }
 
   return (
-    <div className="section" ref={sectionRef}>
-      <div
-        data-item-path={itemPath}
-        className="section-body"
-      >
-      {/* Layer 1 - Main category */}
-      <div className="layer1-container">
+    <div className="section" ref={sectionRef} onClick={cardTap}>
+      <div className="section-body">
+      {/* Layer 1 - Main category. data-select-path marks a row — a title
+          with its note — for mobile's swipe-left (see usePageSwipe.ts). */}
+      <div className="layer1-container" data-select-path={itemPath}>
         <div className="layer1-wrapper" style={{ display: 'flex', alignItems: 'stretch', gap: 0 }}>
           {showLoading && <span className="loading-spinner" title="Syncing...">⟳</span>}
           {editingPath === itemPath && editInline ? (
@@ -310,14 +321,13 @@ function Section({
                     }
                   : {})}
                 {...(isMobile
-                  ? makeDragGestureHandlers?.(itemPath, () => onToggleHighlight?.(itemPath))
+                  ? makeDragGestureHandlers?.(itemPath)
                   : {})}
               >
                 <span
                   className="item-title"
-                  // Mobile: tap toggles this item's highlight (swipe-left
-                  // navigates into it, long-press opens its editor — see the
-                  // gesture handlers above). Desktop: plain click navigates
+                  // Mobile: no click of its own (see the gesture vocabulary
+                  // above). Desktop: plain click navigates
                   // into this item's own children (onItemEnter — a no-op on
                   // a leaf item), Ctrl/Cmd+click toggles highlight, Shift/
                   // Alt+click opens the editor directly.
@@ -383,7 +393,7 @@ function Section({
               className={`layer2-container${draggedPath === childPath ? ' dragging' : ''}${dragOverPath === childPath && dragOverZone === 'before' ? ' drag-over-before' : ''}${dragOverPath === childPath && dragOverZone === 'after' ? ' drag-over-after' : ''}`}
             >
               <div className="layer2-l3-frame">
-                <div className="layer2-content">
+                <div className="layer2-content" data-select-path={childPath}>
                   <div
                     className={`layer2-wrapper${childCanDrag ? ' draggable' : ''}${dragOverPath === childPath && dragOverZone === 'nest' ? ' drag-over-nest' : ''}`}
                     draggable={childCanDrag}
@@ -433,7 +443,7 @@ function Section({
                               }
                             : {})}
                           {...(isMobile
-                            ? makeDragGestureHandlers?.(childPath, () => onToggleHighlight?.(childPath))
+                            ? makeDragGestureHandlers?.(childPath)
                             : {})}
                         >
                           <span
@@ -491,6 +501,7 @@ function Section({
                           className={`layer3-row${grandCanDrag ? ' draggable' : ''}${draggedPath === grandPath ? ' dragging' : ''}${dragOverPath === grandPath && dragOverZone === 'before' ? ' drag-over-before' : ''}${dragOverPath === grandPath && dragOverZone === 'nest' ? ' drag-over-nest' : ''}${dragOverPath === grandPath && dragOverZone === 'after' ? ' drag-over-after' : ''}`}
                           draggable={grandCanDrag}
                           data-drag-path={grandPath}
+                          data-select-path={grandPath}
                           onDragStart={(e) => {
                             // Only allow drag from background, not from text or interactive elements
                             const target = e.target as HTMLElement
@@ -544,7 +555,7 @@ function Section({
                                       }
                                     : {})}
                                   {...(isMobile
-                                    ? makeDragGestureHandlers?.(grandPath, () => onToggleHighlight?.(grandPath))
+                                    ? makeDragGestureHandlers?.(grandPath)
                                     : {})}
                                 >
                                   <span

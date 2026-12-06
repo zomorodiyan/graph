@@ -41,6 +41,11 @@ Clipboard flows (Paste cards, copy handles) need
 - "+" sub-item chips: `.layer2.add-sub`, `.layer3-item.add-sub`
 - Inline editor: `.inline-edit`, title input `.inline-edit-title`
 - Notes: `.item-context`, shown on the same line as their title (they wrap from there)
+- Phone gestures (touch devices; `e2e/phone-gestures.test.mjs`): tap anywhere on a card opens it; swipe left on a
+  row (`[data-select-path]`: a title with its note) selects it, swipe right goes up a level; a swipe up or down
+  scrolls natively, also when it starts on an item; long-press drags. Drive them with real touch input —
+  `finger(page)` in `e2e/helpers.mjs` (`swipe`, `swipeLeftOn`, `down`/`move`/`up`) — not dispatched events, which
+  skip the browser's scrolling. On desktop: click opens, right-click or Ctrl/Cmd+click selects.
 - Selection buttons (something selected): `.graph-header-buttons` (>=32rem) / `.selection-toolbar` (phone), with
   `.copy-toggle`, `.delete-toggle`, `.favorite-toggle`, `.edit-toggle`, `.addsub-toggle`, `.pastesub-toggle`, and
   `.calendar-toggle` (a link to Google Calendar; only with one dated or repeating item selected)

@@ -326,9 +326,9 @@ function GraphView() {
   // new level-1 list — level-1 items have no "go to parent" navigation
   // today because their own parent IS the current page (handleItemClick's
   // trick would just reload the same page), so this is the one that both
-  // mobile's swipe-left (anywhere on the page at that item's height, via
-  // usePageSwipe below) and desktop's plain click on a level-1 title (see
-  // Section.tsx's onItemEnter) use to descend a level. No-ops on a leaf item
+  // mobile's tap anywhere on a card (Section.tsx's onCardTap) and desktop's
+  // plain click on a level-1 title (Section.tsx's onItemEnter) use to
+  // descend a level. No-ops on a leaf item
   // (no children) — there's nowhere to go, so it's better ignored than
   // navigating to an empty page.
   const handleNavigateInto = (itemPath: string) => {
@@ -361,11 +361,14 @@ function GraphView() {
     }
     navigate(buildPath(path.split('.').slice(0, -1).join('.')))
   }
-  // Suppressed for the duration of a long-press drag (see draggedItemRef
-  // above) — without this, the same finger motion that repositions a
-  // dragged item can also read as a horizontal swipe, firing an unwanted
-  // navigation right as (or after) the drop lands.
-  const { ref: pageSwipeRef } = usePageSwipe(handleNavigateInto, handleNavigateBack, () => draggedItemRef.current !== null)
+  // Swipe-left selects the row it starts on (toggles its highlight — the
+  // selection toolbar then acts on it): the less common action gets the
+  // gesture, opening a card is a plain tap.
+  // Both swipes are suppressed for the duration of a long-press drag (see
+  // draggedItemRef above) — without this, the same finger motion that
+  // repositions a dragged item can also read as a horizontal swipe, firing
+  // an unwanted navigation or selection right as (or after) the drop lands.
+  const { ref: pageSwipeRef } = usePageSwipe(toggleUserHighlight, handleNavigateBack, () => draggedItemRef.current !== null)
 
   // Handle edit click
   const handleEditClick = (itemPath: string, _name: string, _data: StructureItem) => {
@@ -706,6 +709,7 @@ function GraphView() {
                 parentPath={path || ''}
                 onItemClick={handleItemClick}
                 onItemEnter={handleNavigateInto}
+                onCardTap={handleNavigateInto}
                 onEditClick={handleEditClick}
                 makeDragGestureHandlers={makeDragGestureHandlers}
                 editingPath={inlineEdit?.path || null}

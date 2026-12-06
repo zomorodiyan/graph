@@ -3,24 +3,45 @@ import { useRef, useCallback } from 'react'
 export const SWIPE_THRESHOLD = 50
 export const SWIPE_VERTICAL_LIMIT = 75
 
-// Finds whichever rendered level-1 item (see Section.tsx's data-item-path)
-// currently occupies a given Y coordinate.
-function itemPathAtY(container: HTMLElement, y: number): string | null {
-  const els = container.querySelectorAll<HTMLElement>('[data-item-path]')
-  for (let i = 0; i < els.length; i++) {
-    const rect = els[i].getBoundingClientRect()
-    if (y >= rect.top && y <= rect.bottom) return els[i].dataset.itemPath ?? null
-  }
-  return null
+// The item a swipe-left acts on: the row the finger started on. Section.tsx
+// marks every row of the page's own item list — a title together with its
+// note, at all three levels — with data-select-path. A start in the gaps
+// between rows goes to the nearest row of the same card, so a swipe that
+// starts anywhere on a card lands on one of its items; one that starts off
+// every card (page background, the panels below the list, the raw view,
+// which has no rows) lands on nothing.
+//
+// Looked up from the touch's coordinates, not the event's target: browsers
+// snap a touch's target to the nearest tappable element within the finger's
+// contact area (Chrome's touch adjustment), so a swipe that starts on a note
+// right next to a chip would report that chip — some other item — as its
+// target.
+function rowPathAt(x: number, y: number): string | null {
+  const under = document.elementFromPoint(x, y)
+  const card = under?.closest('.items-grid .section-wrapper')
+  if (!under || !card) return null
+  const hit = under.closest<HTMLElement>('[data-select-path]')
+  if (hit) return hit.dataset.selectPath ?? null
+  let best: string | null = null
+  let bestDistance = Infinity
+  card.querySelectorAll<HTMLElement>('[data-select-path]').forEach(row => {
+    const r = row.getBoundingClientRect()
+    const distance = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = row.dataset.selectPath ?? null
+    }
+  })
+  return best
 }
 
 // One swipe gesture, anywhere on the graph page — not one listener per item
 // (the previous design). Swipe right always navigates up the tree, whether
-// it starts on an item or empty background space. Swipe left navigates
-// into whichever level-1 item occupies the gesture's starting height,
-// resolved fresh each gesture via itemPathAtY. The target item is fixed at
-// touchstart for the whole gesture (not re-resolved as the finger drifts
-// vertically), so a little wobble mid-swipe can't retarget it.
+// it starts on an item or empty background space. Swipe left acts on the
+// row it starts on (GraphView selects it — opening a card is a plain tap
+// there, see Section.tsx's onCardTap), resolved via rowPathAt. The target
+// is fixed at touchstart for the whole gesture (not re-resolved as the
+// finger drifts), so a little wobble mid-swipe can't retarget it.
 //
 // Deliberately no live visual feedback (no translateX-follows-the-finger,
 // no "armed" tint) — the bubbles stay put for the whole gesture and the
@@ -75,12 +96,21 @@ export function usePageSwipe(onSwipeLeft: (path: string) => void, onSwipeRight: 
         return
       }
       const t = e.touches[0]
-      start.current = { x: t.clientX, y: t.clientY, path: itemPathAtY(el, t.clientY) }
+      start.current = { x: t.clientX, y: t.clientY, path: rowPathAt(t.clientX, t.clientY) }
     }
     function onTouchMove(e: TouchEvent) {
       const s = start.current
       if (!s) return
       if (callbacksRef.current.isDragActive()) {
+        start.current = null
+        return
+      }
+      // A touchmove that can't be cancelled means the browser has taken the
+      // gesture for its own scroll (or the finger landed on a page still
+      // coasting from the last one). It's a scroll from here on, whatever
+      // its sideways drift adds up to by the time the finger lifts — without
+      // this, scrolling at a slant also went back a level or selected a row.
+      if (!e.cancelable) {
         start.current = null
         return
       }
