@@ -14,6 +14,7 @@ import Notification from '../components/Notification'
 import Section from '../components/Section'
 import { FAVORITE_TAG, valueOf } from '../utils/tags'
 import { bodyPartOf } from '../utils/body'
+import { googleCalendarUrl } from '../utils/googleCalendar'
 import { buildSelectionForest, selectionRoots } from './graph/treeOps'
 import { buildBreadcrumb, BreadcrumbNav } from './graph/Breadcrumb'
 import { useGraphDragDrop } from './graph/useGraphDragDrop'
@@ -526,6 +527,7 @@ function GraphView() {
   // always, layer2 only when the view shows 3 levels, layer3 never — no
   // layer4 to render).
   const singleSelectedPath = userHighlights.length === 1 ? userHighlights[0] : null
+  const singleSelectedItem = singleSelectedPath ? getItemByPath(structure, singleSelectedPath) : null
   const canAddSubToSelected = (() => {
     if (!singleSelectedPath) return false
     const currentDepth = path ? path.split('.').length : 0
@@ -562,6 +564,9 @@ function GraphView() {
     onToggleFavorite: handleToggleFavoriteSelected,
     onAddSub: canAddSubToSelected ? () => handleSubCreateStart(singleSelectedPath!) : undefined,
     onPasteSub: canAddSubToSelected ? () => handlePasteSubItem(singleSelectedPath!) : undefined,
+    // "Add to Google Calendar" for a single selected item that has a date
+    // (or repeats) — null otherwise, which hides the button.
+    calendarUrl: singleSelectedItem ? googleCalendarUrl(singleSelectedItem) : null,
   }
   // Editing ends the selection — a rename changes the item's path, which
   // would leave the selection pointing at a path that no longer exists.

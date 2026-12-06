@@ -1,4 +1,4 @@
-import { CopyIcon, TrashIcon, StarIcon, EditIcon, AddSubIcon, PasteSubIcon, CheckIcon, XIcon } from '../../components/icons'
+import { CopyIcon, TrashIcon, StarIcon, EditIcon, AddSubIcon, PasteSubIcon, CheckIcon, XIcon, CalendarIcon } from '../../components/icons'
 
 interface SelectionButtonsProps {
   selectedCount: number
@@ -8,6 +8,9 @@ interface SelectionButtonsProps {
   onToggleFavorite: () => void
   // Only when exactly one item is selected.
   onEdit?: () => void
+  // Only when exactly one item is selected and it has a date or repeats:
+  // Google Calendar's new-event link for it (see googleCalendar.ts).
+  calendarUrl?: string | null
   // Only when exactly one item is selected and it has room for a sub-item.
   onAddSub?: () => void
   onPasteSub?: () => void
@@ -16,7 +19,7 @@ interface SelectionButtonsProps {
 // Buttons acting on the user's current selection (highlighted items) —
 // GraphView shows them in its header at >=32rem and in the mobile
 // .selection-toolbar rows otherwise.
-export function SelectionButtons({ selectedCount, allFavorite, onCopy, onDelete, onToggleFavorite, onEdit, onAddSub, onPasteSub }: SelectionButtonsProps) {
+export function SelectionButtons({ selectedCount, allFavorite, onCopy, onDelete, onToggleFavorite, onEdit, calendarUrl, onAddSub, onPasteSub }: SelectionButtonsProps) {
   return (
     <>
       {selectedCount > 0 && (
@@ -40,6 +43,20 @@ export function SelectionButtons({ selectedCount, allFavorite, onCopy, onDelete,
         <button className="edit-toggle" onClick={onEdit} title="Edit this item">
           <EditIcon />
         </button>
+      )}
+      {/* A link, not a button calling window.open, so the browser treats it
+          as the user's own navigation (no pop-up blocking). */}
+      {calendarUrl && (
+        <a
+          className="calendar-toggle"
+          href={calendarUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Add to Google Calendar"
+          aria-label="Add to Google Calendar"
+        >
+          <CalendarIcon />
+        </a>
       )}
       {onAddSub && (
         <button className="addsub-toggle" onClick={onAddSub} title="Add a sub-item here">
