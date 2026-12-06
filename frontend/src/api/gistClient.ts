@@ -18,9 +18,11 @@ export interface GistGraphMeta {
   // Optional preferred item title/note lengths (see GraphInfo in localClient.ts).
   title_length?: number
   note_length?:  number
-  // Optional top-level budgets (see GraphInfo in localClient.ts).
+  // Optional top-level budgets (see GraphInfo in localClient.ts): hours,
+  // money, and any other unit by name.
   hours_budget?: number
   money_budget?: number
+  budgets?: Record<string, number>
 }
 
 // The token is session-only (see utils/secrets.ts); the Gist id isn't secret.

@@ -151,7 +151,8 @@ export function ChevronRightIcon() {
   )
 }
 
-// The budget panel's two kinds (see BudgetPanel.tsx): hours and money.
+// The budget panel's two named kinds (see BudgetPanel.tsx): hours and
+// money; any other unit shows as its own text there.
 export function ClockIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">

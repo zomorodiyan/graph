@@ -35,6 +35,8 @@ node ~/.claude/skills/graph/scripts/gist.mjs write <name> <file>   # or pipe via
 
 `write` replaces the whole graph's content — always `read` first, edit the text,
 then `write` the full result back (there's no partial/line-level edit endpoint).
+In PowerShell, write `$HOME\.claude\skills\graph\scripts\gist.mjs` for the path:
+PowerShell doesn't expand `~` in arguments to programs such as `node`.
 
 ## Without a shell (any MCP client)
 
@@ -45,10 +47,12 @@ https://api.githubcopilot.com/mcp/x/gists
 ```
 
 GitHub's server only signs clients in through OAuth apps GitHub itself has registered;
-other clients send a personal access token with the `gist` scope as a header. Claude.ai:
-Settings → Connectors → Add custom connector, paste the URL, sign in with GitHub if it is
-offered, otherwise add the header `Authorization: Bearer <token>` in the connector's
-settings. Claude Code (the token stays in its user config):
+every other client sends a personal access token with the `gist` scope as a header.
+Claude.ai (any individual plan, Free included; on a Team/Enterprise account only an
+organization owner can add connectors; the connector then works in the phone app too): Customize →
+Connectors → Add → Add custom connector, paste the URL, Continue, set the sign-in method
+to **API key**, paste the token, send as **Authorization: Bearer**, Add. Claude Code
+(the token stays in its user config):
 `claude mcp add --transport http --scope user github-gists https://api.githubcopilot.com/mcp/x/gists --header "Authorization: Bearer <token>"`.
 A coding agent with a shell can use the script above instead and keep the token in
 `~/.graph-agent/config.json`.
@@ -77,15 +81,19 @@ that's over the limit alone unless you're editing it anyway.
 
 ## Value tags and budgets
 
-`#1.5h` is a number of hours (a number then `h`: 1h, 2.0h, 0.5h, 0.33h), `#$50` an amount
-of money. An item's own value is what it costs; with no value of its own it costs what its
-descendants add up to; with its own value AND valued children, its own value is the budget
-those children spend from. Give an item at most one value of each kind, and put a shared
-budget on the parent rather than on every child. In the app, clicking a value tag opens the
-budget panel: the page's items as shares of a pool, game-style — the pool is the page item's
-own value, or at the top level the graph's budget. `list` prints that budget when set
-(e.g. `[budget 40h, $3000]`); it lives in `_graph_meta.json` as `hours_budget` /
-`money_budget` (plain numbers) and is only set from the app.
+A number followed by a unit is a value of that unit: `#1.5h` hours (1h, 2.0h, 0.5h, 0.33h),
+`#580kcal` calories, `#31g` grams, `#2.5L`, `#5km` — any unit works, and `#$50` is an amount
+of money. Each unit is its own kind. An item's own value is what it costs; with no value of
+its own it costs what its descendants add up to; with its own value AND children valued in
+the same unit, its own value is the budget those children spend from. Give an item at most
+one value of each kind, reuse the units the graph already uses (don't mix `kcal` and `cal`),
+and put a shared budget on the parent rather than on every child. In the app, clicking a
+value tag opens the budget panel for that kind: the page's items as shares of a pool,
+game-style — the pool is the page item's own value, or at the top level the graph's budget.
+`list` prints those budgets when set (e.g. `[budget 40h, $3000, 2000kcal]`); they live in
+`_graph_meta.json` as `hours_budget` / `money_budget` (plain numbers) and, for any other
+unit, `budgets: { "kcal": 2000 }` — all only set from the app. Ordinals (`#1st`, `#2nd`)
+and bare numbers (`#3`) are ordinary tags, not values.
 
 ## Body-part tags
 
@@ -107,7 +115,7 @@ the figure.
   - a repeating item names the weekdays it repeats on (same form as Google Calendar), on its own
     or after a start date: `## Gym (FREQ=WEEKLY;BYDAY=MO,WE,FR)`, `## Standup (2026-10-19 FREQ=WEEKLY;BYDAY=TU)`
   - both can appear together, date before tags: `## Ship v2 (2026-07-15) #launch`
-  - special tags: `#favorite` (starred), `#$50` (an amount of money), `#1.5h` (hours), `#@sara` (a person), `#knees` (a body part) — see the two sections above
+  - special tags: `#favorite` (starred), `#$50` (an amount of money), `#1.5h` (hours), `#580kcal` / `#31g` (a value in any unit), `#@sara` (a person), `#knees` (a body part) — see the two sections above
 - Non-heading lines right after a heading = free-text context/description for that item,
   verbatim (blank lines inside preserved).
 - Item keys (used internally, not shown here) are derived from the title — don't worry

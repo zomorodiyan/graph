@@ -2102,6 +2102,16 @@
   border-color: var(--blue-medium);
   color: #fff;
 }
+/* A unit without an icon (kcal, g, km…): its text, as tall as the icons. */
+.budget-kind-text {
+  display: inline-block;
+  min-width: 18px;
+  line-height: 18px;
+  padding: 0 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: center;
+}
 .budget-body {
   display: flex;
   flex-direction: column;
