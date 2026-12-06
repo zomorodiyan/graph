@@ -1,7 +1,7 @@
 // "Add to Google Calendar" (the 31 button on the selection toolbar): with one
 // dated or repeating item selected, opens Google Calendar's new-event screen
 // with the item filled in.
-import { BASE, check, done, launch, shot, seed, isoFromToday } from './helpers.mjs'
+import { BASE, check, done, launch, shot, seed, isoFromToday, finger } from './helpers.mjs'
 
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const tomorrowCode = DAYS[(new Date().getDay() + 1) % 7]
@@ -57,7 +57,7 @@ await toggle(/^Gym/)
 await toggle(/^Idea/)
 check('an undated item selected: no button', (await p.locator('.user-highlighted').count()) === 1 && (await button.count()) === 0)
 
-// Phone: tap selects, the button is on the selection bar
+// Phone: swipe left selects, the button is on the selection bar
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 await phone.route('https://calendar.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }))
 await seed(phone, { cal }, { 'active-depth': '3' })
@@ -65,10 +65,9 @@ const m = await phone.newPage()
 m.on('pageerror', e => errors.push(e.message))
 await m.goto(BASE + '/g/cal')
 await m.waitForSelector('.item-title')
-await m.locator('.items-grid .layer2', { hasText: /^Trip/ }).tap()
-await m.waitForTimeout(200)
+await (await finger(m)).swipeLeftOn(m.locator('.items-grid .layer2', { hasText: /^Trip/ }))
 const mButton = m.locator('.items-grid .selection-toolbar .calendar-toggle')
-check('phone: tapping a dated item shows the button on the selection bar', (await mButton.count()) > 0, `count ${await mButton.count()}`)
+check('phone: selecting a dated item shows the button on the selection bar', (await mButton.count()) > 0, `count ${await mButton.count()}`)
 await shot(m, 'calendar-button-phone.png')
 const [mPopup] = await Promise.all([m.waitForEvent('popup'), mButton.last().tap()])
 check('phone tap opens Google Calendar', mPopup.url().startsWith('https://calendar.google.com/'), mPopup.url())

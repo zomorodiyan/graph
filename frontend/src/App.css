@@ -398,15 +398,12 @@
      is the real drag source there) — this just brings mobile's actual hit
      area in line with what already looks draggable. */
   flex: 1;
-  /* EXPERIMENTAL — testing whether the inherited touch-action: pan-y from
-     .graph-container (set for the swipe-back gesture) is letting the
-     browser claim a long-press-then-drag as a native scroll gesture and
-     fire pointercancel on it, even when no scrolling ends up visible (a
-     cancellation doesn't require the resulting scroll to actually happen).
-     Known tradeoff: this also blocks scrolling the page by touching
-     directly on a row — only doing this while diagnosing the mobile drag
-     bug, revisit once confirmed one way or the other. */
-  touch-action: none;
+  /* No touch-action of its own, at any level: a row keeps the page's pan-y
+     (see .graph-container), so a swipe up or down that starts on an item
+     scrolls natively, momentum included. Rows used to set `none` here, to
+     stop the browser from taking a long-press drag for a scroll and
+     cancelling it — that job now belongs to useDragGesture.ts, which
+     blocks scrolling only while an item is actually being dragged. */
 }
 
 /* No width cap on a title (level 1 gets one back in the side-by-side
@@ -1145,10 +1142,9 @@
   gap: 0;
 }
 
-/* EXPERIMENTAL — see .layer1's matching comment in this file. The negative
-   margin pulls the label back out of .layer2-l3-frame's hanging indent. */
+/* The negative margin pulls the label back out of .layer2-l3-frame's
+   hanging indent. */
 .layer2-wrapper {
-  touch-action: none;
   margin-left: -0.75rem;
 }
 

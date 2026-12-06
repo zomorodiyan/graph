@@ -3,7 +3,7 @@
 // input sits just above the bar with its results above it, and the selection
 // bar sticks to the top while scrolling. Also editing from the panel's
 // results.
-import { BASE, check, done, launch, shot, seed, titles } from './helpers.mjs'
+import { BASE, check, done, launch, shot, seed, titles, finger } from './helpers.mjs'
 
 const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`i${i}`, { title: `Item ${i}`, tags: i % 5 === 0 ? ['proj'] : undefined, children: {} }]))
 const long = { list: { title: 'List', children: many } }
@@ -55,9 +55,8 @@ check('no horizontal overflow', !(await p.evaluate(() => document.documentElemen
 // Selection bar sticks to the top while scrolling
 await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
 await p.waitForTimeout(200)
-await p.locator('.items-grid .layer1', { hasText: /^Item 24/ }).tap()
-await p.waitForTimeout(200)
-check('tap selects (shows the selection bar)', (await p.locator('.items-grid .selection-toolbar').count()) > 0)
+await (await finger(p)).swipeLeftOn(p.locator('.items-grid .layer1', { hasText: /^Item 24/ }))
+check('swipe left selects (shows the selection bar)', (await p.locator('.items-grid .selection-toolbar').count()) > 0)
 await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.5))
 await p.waitForTimeout(200)
 const tb = await rect('.items-grid .selection-toolbar')

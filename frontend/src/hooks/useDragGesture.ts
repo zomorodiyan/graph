@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
 const LONG_PRESS_MS = 500
 // Matches useLongPress's own threshold — a hold that drifts this far before
@@ -21,11 +21,13 @@ export interface DragGestureCallbacks {
 // caller hit-test (GraphView already owns levelOneKeys/handleDrop/
 // handleDropAtPath, the same functions the native path calls).
 //
-// A tap still runs onTap (unchanged from useLongPress); holding past
-// LONG_PRESS_MS now picks the item up instead of opening the editor — see
-// GraphView's new Edit button in the selection toolbar for that instead,
-// since long-press can't mean both "open the editor" and "start a drag" at
-// once (fires from the same hold, before either outcome is known).
+// Holding past LONG_PRESS_MS picks the item up. Anything shorter is left to
+// the page: a swipe up or down scrolls natively (rows keep the page's
+// touch-action: pan-y — the browser takes the gesture and sends
+// pointercancel here), a sideways swipe goes to usePageSwipe, and a tap runs
+// onTap if one is given and otherwise bubbles as an ordinary click (GraphView
+// gives none: there a tap anywhere on a card opens the card, see Section.tsx's
+// onCardTap).
 //
 // Same factory-of-handlers shape as useLongPressFactory (one shared
 // timer/state since only one row can be mid-gesture at a time), for the
@@ -33,19 +35,48 @@ export interface DragGestureCallbacks {
 // out useDragGesture itself living inside a .map()).
 export function useDragGestureFactory(callbacks: DragGestureCallbacks) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The hold fired during this gesture — kept until the next pointerdown so
+  // the click that may follow the release is swallowed.
   const firedRef = useRef(false)
+  // An item is being dragged right now (from the hold firing to release).
+  const draggingRef = useRef(false)
   const startRef = useRef<{ x: number; y: number } | null>(null)
-  // Once a hold turns out to be a plain swipe rather than a long-press (the
-  // MOVE_CANCEL_PX check below), the rows themselves need touch-action:none
-  // for the drag gesture to work at all (see App.css's .layer1 comment — a
-  // mobile browser can otherwise decide mid-hold that this is a native pan
-  // and silently cancel the pointer sequence before the long-press timer
-  // even fires). That blocks native scrolling on the row too, so once a
-  // swipe is recognized this hook takes over forwarding it as a manual
-  // window scroll instead, rather than just going inert.
-  const scrollingRef = useRef(false)
   const callbacksRef = useRef(callbacks)
   callbacksRef.current = callbacks
+
+  // A drag still marked active when a new gesture begins was never released.
+  const abandonStaleDrag = () => {
+    if (!draggingRef.current) return
+    draggingRef.current = false
+    callbacksRef.current.onCancel()
+  }
+
+  // While an item is being dragged the page must not scroll under it: the
+  // finger moves the item, not the list. Only a non-passive touchmove
+  // listener can stop a native pan (preventDefault on pointermove can't),
+  // and browsers only honor it before the pan has started — which holds
+  // here, since the finger stayed put for LONG_PRESS_MS to start the drag.
+  // Registered once, up front, rather than when a drag starts: iOS Safari
+  // ignores a touchmove listener added in the middle of a touch.
+  //
+  // A drag whose release never reached the page (an OS gesture or app switch
+  // took the touch — see the safety net in useGraphDragDrop.ts) would leave
+  // this blocking every later scroll. So a new touch always ends it: a first
+  // finger coming down means the old gesture is over, however it ended.
+  useEffect(() => {
+    const blockScroll = (e: TouchEvent) => {
+      if (draggingRef.current && e.cancelable) e.preventDefault()
+    }
+    const newTouch = (e: TouchEvent) => {
+      if (e.touches.length === 1) abandonStaleDrag()
+    }
+    document.addEventListener('touchmove', blockScroll, { passive: false })
+    document.addEventListener('touchstart', newTouch, { passive: true })
+    return () => {
+      document.removeEventListener('touchmove', blockScroll)
+      document.removeEventListener('touchstart', newTouch)
+    }
+  }, [])
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -54,11 +85,20 @@ export function useDragGestureFactory(callbacks: DragGestureCallbacks) {
     }
   }
 
-  function makeDragGestureHandlers(itemPath: string, onTap: () => void) {
+  // Release, cancel or leave: the gesture is over either way.
+  const end = (finish: 'onDrop' | 'onCancel') => {
+    clearTimer()
+    const wasDragging = draggingRef.current
+    draggingRef.current = false
+    startRef.current = null
+    if (wasDragging) callbacksRef.current[finish]()
+  }
+
+  function makeDragGestureHandlers(itemPath: string, onTap?: () => void) {
     return {
       onPointerDown: (e: React.PointerEvent) => {
+        abandonStaleDrag()
         firedRef.current = false
-        scrollingRef.current = false
         clearTimer()
         startRef.current = { x: e.clientX, y: e.clientY }
         // Explicit capture (same pattern as AgentChat.tsx's resize-handle
@@ -72,67 +112,40 @@ export function useDragGestureFactory(callbacks: DragGestureCallbacks) {
         // which element the event happened to land on.
         e.currentTarget.setPointerCapture(e.pointerId)
         timerRef.current = setTimeout(() => {
+          timerRef.current = null
           firedRef.current = true
+          draggingRef.current = true
           callbacksRef.current.onDragStart(itemPath)
         }, LONG_PRESS_MS)
       },
       onPointerMove: (e: React.PointerEvent) => {
-        if (firedRef.current) {
-          // Suppress the page's own touch-scroll for the rest of this
-          // gesture — without this, dragging down/up also scrolls the list
-          // underneath the item being moved.
-          e.preventDefault()
+        if (draggingRef.current) {
           callbacksRef.current.onDragMove(e.clientX, e.clientY)
-          return
-        }
-        if (scrollingRef.current) {
-          // Manually forward the swipe as a page scroll — see scrollingRef's
-          // own comment above for why native scrolling can't do this once
-          // touch-action:none is in effect. startRef is reused here as
-          // "last position" so each move only scrolls by its own delta,
-          // giving 1:1 tracking with the finger (no native momentum/
-          // deceleration on release, which is the one thing this can't
-          // replicate without reimplementing physics).
-          const last = startRef.current
-          if (last) window.scrollBy(0, last.y - e.clientY)
-          startRef.current = { x: e.clientX, y: e.clientY }
           return
         }
         const s = startRef.current
         if (!s) return
+        // Moved before the hold fired: a swipe, not a long-press. A vertical
+        // one the browser has usually claimed already (pointercancel); a
+        // sideways one keeps arriving here and just must not turn into a drag.
         if (Math.abs(e.clientX - s.x) > MOVE_CANCEL_PX || Math.abs(e.clientY - s.y) > MOVE_CANCEL_PX) {
           clearTimer()
-          scrollingRef.current = true
-          startRef.current = { x: e.clientX, y: e.clientY }
+          startRef.current = null
         }
       },
-      onPointerUp: () => {
-        clearTimer()
-        if (firedRef.current) callbacksRef.current.onDrop()
-        scrollingRef.current = false
-        startRef.current = null
-      },
-      onPointerLeave: () => {
-        clearTimer()
-        if (firedRef.current) callbacksRef.current.onCancel()
-        scrollingRef.current = false
-        startRef.current = null
-      },
-      onPointerCancel: () => {
-        clearTimer()
-        if (firedRef.current) callbacksRef.current.onCancel()
-        scrollingRef.current = false
-        startRef.current = null
-      },
+      onPointerUp: () => end('onDrop'),
+      onPointerLeave: () => end('onCancel'),
+      onPointerCancel: () => end('onCancel'),
       onClick: (e: React.MouseEvent) => {
         // Swallow the click that follows a completed drag/long-press so it
-        // doesn't also register as a tap (mirrors useLongPress).
+        // doesn't also register as a tap (mirrors useLongPress) — marked
+        // default-prevented too, for a card-level tap handler further up.
         if (firedRef.current) {
           e.preventDefault()
           firedRef.current = false
           return
         }
-        onTap()
+        onTap?.()
       },
       onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     }
