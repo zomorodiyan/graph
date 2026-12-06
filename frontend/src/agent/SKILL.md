@@ -44,10 +44,14 @@ Connect the client to GitHub's remote MCP server with only its gists toolset:
 https://api.githubcopilot.com/mcp/x/gists
 ```
 
-Claude.ai: Settings → Connectors → Add custom connector, paste the URL, sign in with
-GitHub when asked. Claude Code: `claude mcp add --transport http github-gists
-https://api.githubcopilot.com/mcp/x/gists`. A personal access token with the `gist`
-scope works too, where the client lets you set an `Authorization: Bearer <token>` header.
+GitHub's server only signs clients in through OAuth apps GitHub itself has registered;
+other clients send a personal access token with the `gist` scope as a header. Claude.ai:
+Settings → Connectors → Add custom connector, paste the URL, sign in with GitHub if it is
+offered, otherwise add the header `Authorization: Bearer <token>` in the connector's
+settings. Claude Code (the token stays in its user config):
+`claude mcp add --transport http --scope user github-gists https://api.githubcopilot.com/mcp/x/gists --header "Authorization: Bearer <token>"`.
+A coding agent with a shell can use the script above instead and keep the token in
+`~/.graph-agent/config.json`.
 
 Then:
 
