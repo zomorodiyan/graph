@@ -34,10 +34,21 @@ The chat panel can read, edit and add items in the open graph. Pick what answers
 Your data lives in your browser. To back it up or use it across devices, connect with a GitHub token:
 
 1. Generate a token at [github.com/settings/tokens](https://github.com/settings/tokens/new?scopes=gist&description=Graph+Memory+Sync) — tick **gist** only
-2. Click the **↻** button in the app and paste the token
+2. Tap the sync mark (**↻**) in the app's bar and paste the token
 3. That's it — your graphs sync to a private Gist only you can see
 
 Same token on any device → same data. Save your token somewhere safe — you'll need to paste it on each new browser or device to connect them to the same graphs. No account creation, no third-party service.
+
+From then on sync runs by itself: when the app opens or comes back to the front, a moment after each edit, when the network returns, and every minute while it's open. The mark in the bar shows the state — ✓ up to date, • changes on their way, ↻ syncing, ⊘ offline, ! failed — and taps to sync right now. Inside a graph it only appears while there is something to say.
+
+The app also notices when a graph's file on the Gist changed in a way that didn't come from the app (an agent, or an edit on github.com) and pulls it. If the same graph changed both here and on the Gist between two syncs, the newer version is kept and a banner on that graph offers the other one with a single tap. Every version the Gist has seen can be restored from the graph's **History** (home page → edit the graph → History), and a restore can be undone from the same banner.
+
+## Agents (optional)
+
+Any AI agent can read and edit the same graphs through your Gist. Long-press the sync mark for the **Agent access** guide:
+
+- **Without a shell** (Claude.ai, a phone, any MCP client): add GitHub's own hosted MCP server, gists toolset — `https://api.githubcopilot.com/mcp/x/gists` — as a connector, and point the agent at the skill the app serves at [`/agent/SKILL.md`](https://zomorodiyan.github.io/graph/agent/SKILL.md). It explains the text format and how to write a graph back in one call.
+- **With a shell** (Claude Code and the like): the same skill plus a small Node script (`/agent/gist.mjs`) that lists, reads and writes graphs with your token kept in a local config file.
 
 ## Free
 

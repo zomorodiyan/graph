@@ -11,13 +11,20 @@ import { useViewOptions, DEPTHS } from '../hooks/useViewOptions'
 import { useLongPress } from '../hooks/useLongPress'
 import { useTheme } from '../context/ThemeContext'
 import { useGraphs, getItemByPath } from '../hooks/useGraph'
-import { useSyncManager, SyncAllResult, hasUnsyncedChanges } from '../hooks/useSyncManager'
+import { useSyncManager, SyncAllResult, SyncPhase } from '../hooks/useSyncManager'
 import { fetchStructure, lengthPrefs, serializeItemForAgent, serializeStructureForAgent } from '../api/localClient'
 import AgentAccessGuide from './AgentAccessGuide'
 import KeysPanel, { KeyKind } from './KeysPanel'
 import { KeyIcon, MicIcon, SpeakerIcon } from './icons'
 import { buildReadGraphs, buildReadView, labelsForAgent } from '../utils/readView'
 import Notification from './Notification'
+
+// The sync status mark: what it shows and says in each phase (see
+// useSyncManager's SyncPhase).
+const SYNC_GLYPH: Record<SyncPhase, string> = { off: '↻', idle: '✓', pending: '•', syncing: '↻', offline: '⊘', error: '!' }
+const SYNC_LABEL: Record<SyncPhase, string> = {
+  off: 'not connected', idle: 'up to date', pending: 'changes to sync', syncing: 'syncing', offline: 'offline', error: 'sync failed',
+}
 
 // Smallest the permanent bubble can be dragged down to — two different
 // floors depending on whether the input row is part of the bubble's own
@@ -183,15 +190,14 @@ function AgentChat() {
     },
   )
 
-  // GitHub Gist sync — moved here from StructuresView.tsx so its button (and
-  // the "Connect GitHub Gist" guide/PAT form it opens when there's no token
-  // yet) can live alongside the theme/depth/note buttons (see the graphs-
-  // list-only gating below). StructuresView still shows the per-graph sync
-  // status badges, reading them via loadSyncStatus() rather than holding
-  // its own copy of this hook's state — useSyncManager's internal state is
-  // plain useState (not shared across separate call sites), so this is now
-  // the one and only place that calls it.
-  const { isSyncing, pat, configure, syncAll } = useSyncManager(queryClient)
+  // GitHub Gist sync. This is the one and only call of useSyncManager: it
+  // runs the automatic sync (on open, after edits, on a timer) and its state
+  // feeds the status mark in the compose row — a mark, not a button to
+  // remember: tapping it syncs now, or opens the Keys panel's GitHub form
+  // when there's no token yet. StructuresView shows the per-graph badges,
+  // reading them via loadSyncStatus() rather than holding its own copy of
+  // this hook's state.
+  const { pat, phase, syncError, lastSyncAt, configure, syncAll } = useSyncManager(queryClient)
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' | 'syncing' } | null>(null)
   // The Keys panel (API key + GitHub token forms), and which form it focuses.
   const [keysPanel, setKeysPanel] = useState<KeyKind | null>(null)
@@ -230,13 +236,18 @@ function AgentChat() {
     }
   }
 
-  // Tap runs handleSyncClick as before; long-press opens the agent-access
-  // guide instead (independent of connection state).
+  // Tap syncs now; long-press opens the agent-access guide instead
+  // (independent of connection state).
   const syncLongPress = useLongPress(() => setShowAgentGuide(true), handleSyncClick)
-  // Always on the graphs list; inside a graph only while it has changes the
-  // Gist doesn't have yet (re-checked on every edit — this component
-  // re-renders with the graph's structure query).
-  const showSync = !graphName || isSyncing || (Boolean(pat) && hasUnsyncedChanges(graphName))
+  // Always on the graphs list; inside a graph only while there is something
+  // to say (changes on their way, syncing, offline, or a failure) — when all
+  // is quiet the row stays uncluttered.
+  const showSync = !graphName || (phase !== 'idle' && phase !== 'off')
+  const syncTitle = phase === 'off'
+    ? 'Connect GitHub to sync — long-press for agent access'
+    : phase === 'error'
+      ? `Sync failed: ${syncError ?? 'unknown error'} — tap to retry, long-press for agent access`
+      : `Sync: ${SYNC_LABEL[phase]}${lastSyncAt ? ` (last ${new Date(lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''} — tap to sync now, long-press for agent access`
 
   const handleSavePat = async (token: string) => {
     configure(token, '')
@@ -705,11 +716,12 @@ function AgentChat() {
           )}
           {showSync && (
             <button
-              className={`sync-toggle${isSyncing ? ' spinning' : ''}${pat ? ' active' : ''}`}
+              className={`sync-toggle sync-toggle--${phase}${phase === 'syncing' ? ' spinning' : ''}${pat ? ' active' : ''}`}
               {...syncLongPress}
-              title={pat ? 'Sync with GitHub Gist — long-press for agent access' : 'Connect GitHub to enable sync — long-press for agent access'}
-              disabled={isSyncing}
-            >↻</button>
+              title={syncTitle}
+              aria-label={`Sync: ${SYNC_LABEL[phase]}`}
+              data-phase={phase}
+            >{SYNC_GLYPH[phase]}</button>
           )}
           {!graphName && (
             <button

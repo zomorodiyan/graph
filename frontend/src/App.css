@@ -2409,3 +2409,214 @@
 .body-card.sel .section {
   box-shadow: 0 0 0 2px var(--blue-medium);
 }
+
+/* ── Sync status mark (AgentChat's compose row; phases in useSyncManager.ts) ──
+   Same round blue button as its neighbours; the glyph says the state. */
+.sync-toggle--pending {
+  font-size: 30px;
+  color: #ffcc80;
+}
+
+.sync-toggle--offline {
+  opacity: 0.45;
+}
+
+.sync-toggle--error {
+  background: #c62828;
+  opacity: 1;
+}
+
+/* ── Sync banner (SyncBanner.tsx): a second version of the graph is kept aside.
+   Two copies like the breadcrumb: header at >=32rem, footer on phones. */
+.sync-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.5rem 0.9rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #e65100;
+  border-left-width: 4px;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #e65100 10%, var(--bg-primary));
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.sync-banner-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.sync-banner-when {
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.sync-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sync-banner-btn {
+  min-height: 2rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.sync-banner-swap {
+  background: var(--blue-medium);
+  border-color: transparent;
+  color: #fff;
+}
+
+.sync-banner-dismiss {
+  padding: 0.35rem 0.6rem;
+}
+
+.sync-banner--header {
+  display: none;
+}
+
+@media (min-width: 32rem) {
+  .sync-banner--header {
+    display: flex;
+  }
+
+  .sync-banner--footer {
+    display: none;
+  }
+}
+
+/* ── Graph history (GraphHistory.tsx) ── */
+.history-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 34rem;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.history-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.history-close {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.history-intro,
+.history-loading,
+.history-error {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.history-error {
+  color: #dc3545;
+  opacity: 1;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-row {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+}
+
+.history-row--current {
+  border-color: var(--blue-medium);
+}
+
+.history-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.history-when {
+  padding: 0.25rem 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-meta {
+  flex: 1 1 auto;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.history-current {
+  color: var(--blue-medium);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.history-restore,
+.history-more {
+  min-height: 2rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--blue-medium);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--blue-medium);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.history-restore:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.history-more {
+  align-self: center;
+}
+
+.history-preview {
+  max-height: 14rem;
+  margin: 0.4rem 0 0;
+  padding: 0.5rem;
+  overflow: auto;
+  border-radius: 0.4rem;
+  background: rgba(127, 127, 127, 0.12);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}

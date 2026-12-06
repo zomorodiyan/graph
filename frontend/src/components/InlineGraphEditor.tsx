@@ -18,6 +18,11 @@ interface InlineGraphEditorProps {
   onSave: (values: GraphEditorValues) => void
   onCancel: () => void
   onDelete?: () => void
+  // Opens the graph's version history. The editor stays open underneath
+  // (closing it and opening a dialog in the same tick would make its
+  // back-button history entry pop the dialog's), and ignores clicks inside
+  // the dialog.
+  onHistory?: () => void
 }
 
 // A blank field means "use the default"; anything else is clamped into
@@ -31,7 +36,7 @@ function parseLength(raw: string, fallback: number): number | undefined {
   return clamped === fallback ? undefined : clamped
 }
 
-function InlineGraphEditor({ displayName, description, titleLength, noteLength, onSave, onCancel, onDelete }: InlineGraphEditorProps) {
+function InlineGraphEditor({ displayName, description, titleLength, noteLength, onSave, onCancel, onDelete, onHistory }: InlineGraphEditorProps) {
   const [name, setName] = useState(displayName)
   const [desc, setDesc] = useState(description)
   const [showDesc, setShowDesc] = useState(description !== '')
@@ -53,7 +58,11 @@ function InlineGraphEditor({ displayName, description, titleLength, noteLength, 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       if (!rootRef.current) return
-      if (!rootRef.current.contains(e.target as Node)) commit()
+      const target = e.target as Node
+      // A dialog opened from here (History) sits on top of the editor; using
+      // it isn't clicking away from the form.
+      if ((target as Element).closest?.('.modal-overlay')) return
+      if (!rootRef.current.contains(target)) commit()
     }
     document.addEventListener('mousedown', handlePointerDown, true)
     document.addEventListener('touchstart', handlePointerDown, true)
@@ -115,6 +124,16 @@ function InlineGraphEditor({ displayName, description, titleLength, noteLength, 
         >
           Lengths
         </button>
+        {onHistory && (
+          <button
+            type="button"
+            className="inline-tool"
+            onClick={onHistory}
+            title="Earlier versions of this graph, from the Gist"
+          >
+            History
+          </button>
+        )}
         {onDelete && (
           <button type="button" className="inline-tool delete" onClick={onDelete}>
             Delete
