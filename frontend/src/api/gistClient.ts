@@ -110,22 +110,60 @@ export interface GistData {
   updated_at: string
 }
 
-// Fetch all files from a Gist. For truncated files, fetches raw content.
-export async function fetchGist(pat: string, gistId: string): Promise<GistData> {
-  const res = await ghFetch(pat, `/gists/${gistId}`)
-  if (!res.ok) await ghError(res, 'Failed to fetch gist')
-  const data: GistData = await res.json()
-
-  // Fetch truncated files individually via raw_url
+// Fills in the content of files the API truncated, via their raw_url.
+async function fillTruncated(files: Record<string, GistFile>) {
   await Promise.all(
-    Object.entries(data.files).map(async ([name, file]) => {
+    Object.entries(files).map(async ([name, file]) => {
       if (file.truncated && file.raw_url) {
         const raw = await fetch(file.raw_url)
-        if (raw.ok) data.files[name].content = await raw.text()
+        if (raw.ok) files[name].content = await raw.text()
       }
     })
   )
+}
 
+// The last copy fetched, with the ETag GitHub gave it: the next fetch asks
+// "only if changed", and a 304 (not counted against the rate limit) reuses
+// the copy. Sync runs often now, and most runs find nothing new.
+let cached: { gistId: string; etag: string; data: GistData } | null = null
+
+// Fetch all files from a Gist. Bypasses the browser's HTTP cache so a sync
+// never reads a copy up to a minute old.
+export async function fetchGist(pat: string, gistId: string): Promise<GistData> {
+  const headers: Record<string, string> = {}
+  if (cached?.gistId === gistId) headers['If-None-Match'] = cached.etag
+  const res = await ghFetch(pat, `/gists/${gistId}`, { headers, cache: 'no-store' })
+  if (res.status === 304 && cached?.gistId === gistId) return cached.data
+  if (!res.ok) await ghError(res, 'Failed to fetch gist')
+  const data: GistData = await res.json()
+  await fillTruncated(data.files)
+  const etag = res.headers.get('etag')
+  cached = etag ? { gistId, etag, data } : null
+  return data
+}
+
+// One entry of a Gist's revision history (GitHub keeps every write).
+export interface GistCommit {
+  version:      string
+  committed_at: string
+  change_status?: { total?: number; additions?: number; deletions?: number }
+  user?: { login?: string } | null
+}
+
+// The revisions of a Gist, newest first, `perPage` at a time.
+export async function fetchGistCommits(pat: string, gistId: string, page = 1, perPage = 30): Promise<GistCommit[]> {
+  const res = await ghFetch(pat, `/gists/${gistId}/commits?per_page=${perPage}&page=${page}`, { cache: 'no-store' })
+  if (!res.ok) await ghError(res, 'Failed to list gist history')
+  const list: GistCommit[] = await res.json()
+  return list.sort((a, b) => b.committed_at.localeCompare(a.committed_at))
+}
+
+// The files of a Gist as they were at one revision.
+export async function fetchGistRevision(pat: string, gistId: string, version: string): Promise<GistData> {
+  const res = await ghFetch(pat, `/gists/${gistId}/${version}`)
+  if (!res.ok) await ghError(res, 'Failed to fetch gist revision')
+  const data: GistData = await res.json()
+  await fillTruncated(data.files)
   return data
 }
 

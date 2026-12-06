@@ -5,10 +5,11 @@ import { useColorScheme } from '../context/ColorSchemeContext'
 import { createGraph, fetchStructureText, updateGraph, deleteGraph, GraphInfo } from '@api'
 import { useGraphs } from '../hooks/useGraph'
 import { useModalBackButton } from '../hooks/useModalBackButton'
-import { loadSyncStatus } from '../hooks/useSyncManager'
+import { loadSyncStatus, useSyncVersion } from '../hooks/useSyncManager'
 import { getPAT } from '../api/gistClient'
 import Notification from '../components/Notification'
 import InlineGraphEditor, { GraphEditorValues } from '../components/InlineGraphEditor'
+import GraphHistory from '../components/GraphHistory'
 import { GRAPH_TEMPLATES, GraphTemplate, resolveTemplateDates } from '../data/graphTemplates'
 import './StructuresView.css'
 
@@ -33,10 +34,16 @@ function StructuresView() {
     type: 'success' | 'error'
   } | null>(null)
   const [copiedGraph, setCopiedGraph] = useState<string | null>(null)
+  // The graph whose version history is open (see GraphHistory.tsx).
+  const [historyGraph, setHistoryGraph] = useState<GraphInfo | null>(null)
+  // Re-render when a sync (or a swap/restore) changes the stored statuses,
+  // so the badges below stay current.
+  useSyncVersion()
 
   useModalBackButton(inlineCreate, () => setInlineCreate(false))
   useModalBackButton(showTemplates, () => setShowTemplates(false))
   useModalBackButton(Boolean(inlineEditGraph), () => setInlineEditGraph(null))
+  useModalBackButton(Boolean(historyGraph), () => setHistoryGraph(null))
 
   const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
     setNotification({ message, type })
@@ -252,23 +259,26 @@ function StructuresView() {
                   onSave={(values) => handleSaveEdit(graph, values)}
                   onCancel={() => setInlineEditGraph(null)}
                   onDelete={() => handleDeleteGraph(graph)}
+                  onHistory={() => setHistoryGraph(graph)}
                 />
               </div>
             )
           }
 
           // Read straight from localStorage rather than through useSyncManager
-          // (the sync button — and the only call to that hook — now lives in
-          // AgentChat.tsx; see its own comment). A sync there invalidates the
-          // ['graphs'] query, which re-renders this component and re-reads
-          // fresh values here, so badges still stay current.
+          // (the sync status mark — and the only call to that hook — lives in
+          // AgentChat.tsx; see its own comment). useSyncVersion() above
+          // re-renders this component after every sync, so the badges stay
+          // current. '⇄' marks a graph with a second version kept aside.
           const syncStatus = loadSyncStatus(graph.name)
           const hasLocalChanges = syncStatus && new Date(graph.modified_at) > new Date(syncStatus.lastSync)
           const badgeSymbol = syncStatus?.error ? '✕'
+            : syncStatus?.other ? '⇄'
             : hasLocalChanges ? '•'
             : syncStatus ? '✓'
             : null
           const badgeClass = syncStatus?.error ? 'error'
+            : syncStatus?.other ? 'conflict'
             : hasLocalChanges ? 'pending'
             : 'none'
 
@@ -290,7 +300,7 @@ function StructuresView() {
                   {badgeSymbol && getPAT() && (
                     <span
                       className={`sync-badge sync-badge--${badgeClass}`}
-                      title={syncStatus?.error ?? (syncStatus ? `Last sync: ${new Date(syncStatus.lastSync).toLocaleString()}` : '')}
+                      title={syncStatus?.error ?? (syncStatus?.other ? 'Two versions — open the graph to choose' : syncStatus ? `Last sync: ${new Date(syncStatus.lastSync).toLocaleString()}` : '')}
                     >{badgeSymbol}</span>
                   )}
                   {graph.display_name}
@@ -316,6 +326,18 @@ function StructuresView() {
         <div className="empty-state">
           <p>No graphs yet. Create your first graph!</p>
         </div>
+      )}
+
+      {historyGraph && (
+        <GraphHistory
+          graphName={historyGraph.name}
+          displayName={historyGraph.display_name}
+          onClose={() => setHistoryGraph(null)}
+          onRestored={() => {
+            showNotification('Restored — undo from the graph\'s page')
+            queryClient.invalidateQueries({ queryKey: ['graphs'] })
+          }}
+        />
       )}
 
       {/* Notification */}

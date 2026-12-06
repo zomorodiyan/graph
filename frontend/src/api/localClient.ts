@@ -141,9 +141,21 @@ export function loadMeta(graphName: string): GraphInfo {
 function saveMeta(graphName: string, meta: GraphInfo) {
   localStorage.setItem(metaKey(graphName), JSON.stringify(meta))
 }
+// Local-change listeners: every edit made in the app (not a sync pull)
+// notifies them with the graph's name, so sync can push soon after.
+const changeListeners = new Set<(graphName: string) => void>()
+export function onLocalChange(listener: (graphName: string) => void): () => void {
+  changeListeners.add(listener)
+  return () => { changeListeners.delete(listener) }
+}
+export function notifyLocalChange(graphName: string) {
+  changeListeners.forEach(l => l(graphName))
+}
+
 function touchMeta(graphName: string) {
   const m = loadMeta(graphName)
   saveMeta(graphName, { ...m, modified_at: new Date().toISOString() })
+  notifyLocalChange(graphName)
 }
 
 // ── ID / title injection (mirrors server behaviour) ──────────────────────────
@@ -602,6 +614,7 @@ export async function createGraph(name: string, description = '', initialContent
     icon: iconFor(name),
   }
   saveMeta(name, meta)
+  notifyLocalChange(name)
   return meta
 }
 
@@ -611,12 +624,14 @@ export async function deleteGraph(name: string): Promise<void> {
   localStorage.removeItem(dataKey(name))
   localStorage.removeItem(metaKey(name))
   recordDeletion(name)
+  notifyLocalChange(name)
 }
 
 export async function updateGraph(name: string, data: GraphUpdatePayload): Promise<GraphInfo> {
   const meta = loadMeta(name)
   const updated = { ...meta, ...data, modified_at: new Date().toISOString() }
   saveMeta(name, updated)
+  notifyLocalChange(name)
   return updated
 }
 

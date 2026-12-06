@@ -7,8 +7,8 @@ description: Build, launch, and drive the graph frontend to verify changes end-t
 
 React + Vite PWA in `frontend/`. All data is client-side (localStorage via
 `src/api/localClient.ts`); no backend needed. Gist sync (`useSyncManager`) is the
-only network surface — it needs a GitHub PAT, so verify its serializer/parser
-through local surfaces instead (see below).
+only network surface — it needs a GitHub PAT, so tests never reach GitHub: route
+`https://api.github.com/**` to the fake in `e2e/fakeGist.mjs` (see below).
 
 ## Build / launch
 
@@ -51,6 +51,21 @@ Clipboard flows (Paste cards, copy handles) need
   (`.has` when the part has items, `.sel` when selected; click a `path` inside), cards
   `.body-card[data-part]` (the part is the `.layer1` title, its items `.layer2` chips)
 - Both panels: bar `.tag-panel-bar`, collapse `.tag-panel-toggle`, close `.tag-panel-close`
+- Sync (automatic; `useSyncManager.ts`): the status mark `.agent-chat-input-row .sync-toggle` with
+  `data-phase` = `off|idle|pending|syncing|offline|error` (always on `/`; inside a graph only when not
+  idle/off); tap = sync now (or the Keys panel when `off`), long-press = `.agent-guide-modal`
+  (block `[data-block="anywhere"]` shows the GitHub MCP connector URL, gist id and skill URL).
+  Seed `gist_pat` (legacy localStorage token, moved to the session) and `gist_id` in localStorage;
+  fake GitHub with `e2e/fakeGist.mjs` (`fakeGist(ctx, { files, meta, commits, revisions })`,
+  `setFile()` = "an agent wrote", `waitForPatch()`, `patches()`, `meta()`). Statuses live in
+  `sync_status_<name>` (`remoteHash`, `other`), the kept-aside version in `sync_other_<name>`.
+- Sync banner (a second version kept aside): `.sync-banner--header` (>=32rem) / `--footer` (phone),
+  `data-source` = `remote|local|before-restore|restored`, `.sync-banner-swap`, `History`, `.sync-banner-dismiss`;
+  home-page badge `.sync-badge--conflict`
+- History: graph card → edit zone → `History` button (the editor stays open underneath) → `.history-modal`,
+  rows `.history-row[data-version]` with `.history-when` (toggles `.history-preview`), `.history-meta`,
+  `.history-restore` / `.history-current`, `.history-more`
+- Agent files served at `/agent/SKILL.md` and `/agent/gist.mjs` (dev server and build; source `src/agent/`)
 - Text format round-trip: paste via the `Paste` card exercises `parseMarkdownStructure`;
   the copy handle on the menu page (`/`, `.copy-handle`) exercises `serializeStructure`
 - Verify state via `localStorage.getItem('offline_graph_<name>')` in `page.evaluate`

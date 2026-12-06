@@ -22,6 +22,8 @@ import { SelectionButtons, AgentDeleteButtons } from './graph/SelectionButtons'
 import SearchPanel, { useSearchPanel } from './graph/SearchPanel'
 import BudgetPanel, { useBudgetPanel } from './graph/BudgetPanel'
 import BodyPanel, { useBodyPanel } from './graph/BodyPanel'
+import SyncBanner from '../components/SyncBanner'
+import GraphHistory from '../components/GraphHistory'
 
 // True on touch-primary devices (no on-screen keyboard problem on desktop,
 // so only mobile needs the item-stays-in-place + bottom-sheet editing pattern —
@@ -299,6 +301,10 @@ function GraphView() {
   const searchPanel = useSearchPanel(graphName)
   const budgetPanel = useBudgetPanel(graphName)
   const bodyPanel = useBodyPanel(graphName)
+  // Earlier versions of this graph from the Gist (see GraphHistory.tsx),
+  // opened from the sync banner.
+  const [showHistory, setShowHistory] = useState(false)
+  useModalBackButton(showHistory, () => setShowHistory(false))
   const handleTagClick = (tag: string, itemPath?: string) => {
     const value = valueOf(tag)
     if (value) {
@@ -615,6 +621,10 @@ function GraphView() {
           </div>
         </div>
       )}
+      {/* Sync banner — a second version of this graph is kept aside (see
+          SyncBanner.tsx). Like the breadcrumb, two copies: this one shows at
+          >=32rem, the one at the end of the list on phones. */}
+      {graphName && <SyncBanner graphName={graphName} variant="header" onHistory={() => setShowHistory(true)} onSwapped={resetLocal} />}
 
       <div
         className="graph-container"
@@ -746,6 +756,7 @@ function GraphView() {
         {/* Search / tag panel — last on the page, so on phones its input sits
             just above the bottom bar. Saving an edit from its results resets
             the local snapshot above so the page shows it too. */}
+        {graphName && <SyncBanner graphName={graphName} variant="footer" onHistory={() => setShowHistory(true)} onSwapped={resetLocal} />}
         {/* Budget and body panels (see BudgetPanel.tsx / BodyPanel.tsx) —
             only while open, between the items and the search panel, so on
             phones the search input keeps the bottom. */}
@@ -787,6 +798,15 @@ function GraphView() {
       {/* Notification */}
       {notification && (
         <Notification message={notification.message} type={notification.type} />
+      )}
+
+      {showHistory && graphName && (
+        <GraphHistory
+          graphName={graphName}
+          displayName={graphs.find(g => g.name === graphName)?.display_name ?? graphName}
+          onClose={() => setShowHistory(false)}
+          onRestored={() => { resetLocal(); showNotification('Restored — undo from the banner') }}
+        />
       )}
 
       {/* Mobile edit/create sheet — see the mobileSheet derivation above */}

@@ -573,3 +573,6 @@
     font-size: 32px;
   }
 }
+
+/* A second version of the graph is kept aside (see SyncBanner.tsx). */
+.sync-badge--conflict { color: #e65100; }
