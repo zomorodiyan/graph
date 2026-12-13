@@ -432,9 +432,10 @@ function GraphView() {
   }
 
   const breadcrumb = buildBreadcrumb(structure, graphs, graphName, path, buildPath)
-  // Tiny map of this page's three levels, at the right end of the breadcrumb
-  // row (see GraphMapGlyph.tsx).
-  const mapGlyph = <GraphMapGlyph items={displayItems} keys={levelOneKeys} />
+  // Tiny map of this page, at the right end of the breadcrumb row (see
+  // GraphMapGlyph.tsx). It shows as many levels as the page does; the raw view
+  // writes out every level, so there it shows all three.
+  const mapGlyph = <GraphMapGlyph items={displayItems} keys={levelOneKeys} levels={depth === 0 ? 3 : depth} />
 
   // "C" — copies the current selection (highlighted items), reusing the
   // same markdown-outline clipboard format Paste already reads.

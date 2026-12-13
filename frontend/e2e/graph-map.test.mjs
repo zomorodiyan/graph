@@ -1,9 +1,10 @@
 // The map glyph at the right end of the breadcrumb row: it hangs down from a
 // baseline with the items left to right, one fork line per sub-item, one
 // hollow fork per five sub-items in a row that have nothing under them, a bead
-// per sub-sub-item and a ring per five; it follows the page and its edits,
-// staggers its beads when rows are tight, and shows in the header on wide
-// screens and at the end of the list on phones.
+// per sub-sub-item and a ring per five; it follows the page and its edits, and
+// the depth button (at two levels there are no beads, and every sub-item counts
+// as having nothing under it), staggers its beads when rows are tight, and
+// shows in the header on wide screens and at the end of the list on phones.
 import { BASE, check, done, launch, shot, seed } from './helpers.mjs'
 
 const leaf = t => ({ title: t, children: {} })
@@ -100,7 +101,7 @@ check('hollow forks: the label still counts every sub-item', (await label()) ===
 // What each item's stem forks into, by where its paths start (the stem's
 // end). `end` is where a line ends, or the right side of a hollow fork's
 // round end, whose radius is `half`.
-const forks = await p.locator(map).evaluate(svg => {
+const forksOf = () => p.locator(map).evaluate(svg => {
   const paths = [...svg.querySelectorAll('path')].map(path => {
     const d = path.getAttribute('d'), n = d.match(/-?\d+(\.\d+)?/g).map(Number)
     const arc = d.match(/A(\S+) \S+ \d \d \d (\S+) /)
@@ -110,13 +111,44 @@ const forks = await p.locator(map).evaluate(svg => {
   const stems = [...new Set(paths.map(q => q.stem))].sort((a, b) => a - b)
   return stems.map(x => paths.filter(q => q.stem === x))
 })
-const kinds = forks.map(item => `${item.filter(q => q.hollow).length}+${item.filter(q => !q.hollow).length}`)
+const kindsOf = forks => forks.map(item => `${item.filter(q => q.hollow).length}+${item.filter(q => !q.hollow).length}`)
+const forks = await forksOf()
+const kinds = kindsOf(forks)
 check('five are one hollow fork, seven one and two lines, ten two', kinds.slice(0, 3).join() === '1+0,1+2,2+0', kinds.join())
 check('a sub-item with something under it breaks the run', kinds[3] === '0+7' && (await count(beads)) === 2, `${kinds[3]} ${await count(beads)}`)
 const [hollow, ...rest] = [...(forks[1] ?? [])].sort((a, b) => Number(b.hollow) - Number(a.hollow))
 check('the lines left over come after the hollow fork', rest.length === 2 && rest.every(q => q.end > hollow.end), JSON.stringify(forks[1]))
 const all = forks.flat().filter(q => q.hollow)
 check('a hollow fork is an outline with room inside', all.length === 4 && all.every(q => q.fill === 'none' && 2 * q.half - q.stroke >= 2), JSON.stringify(all[0]))
+
+// The depth button: at two levels the page shows no sub-sub-items, so the map
+// draws none either, and every sub-item counts as having nothing under it,
+// which makes the run that something under it broke hollow forks as well.
+const depthButton = '.graph-header-buttons .depth-toggle'
+const showing = n => p.waitForSelector(`${depthButton}:text-is("${n}")`)
+const threeLevelsHeight = (await p.locator(map).boundingBox()).height
+await p.click(depthButton)
+await showing(2)
+await shot(p, 'graph-map-two-levels.png')
+check('two levels: the label leaves out the sub-sub-items', (await label()) === 'Map of this page: 4 items, 29 sub-items', await label())
+check('two levels: no beads, rings or threads, only the stems and forks', (await count(beads)) === 0 && (await count(rings)) === 0 && (await count('line')) === 4,
+  `${await count(beads)} ${await count(rings)} ${await count('line')}`)
+const twoLevels = kindsOf(await forksOf())
+check('two levels: every five in a row are hollow, whatever is under them', twoLevels.join() === '1+0,1+2,2+0,1+2', twoLevels.join())
+const twoLevelsHeight = (await p.locator(map).boundingBox()).height
+check('two levels: it does not hang as far down', twoLevelsHeight < threeLevelsHeight, `${twoLevelsHeight} < ${threeLevelsHeight}`)
+await p.click(depthButton)
+await showing(3)
+check('three levels again: the beads are back', (await count(beads)) === 2 && (await label()) === 'Map of this page: 4 items, 29 sub-items, 2 sub-sub-items', await label())
+// Raw view (a long press) writes out every level, so the map shows them all.
+await p.locator(depthButton).hover()
+await p.mouse.down()
+await p.waitForTimeout(700)
+await p.mouse.up()
+await showing('R')
+check('raw view: the map shows every level', (await count(beads)) === 2 && (await label()) === 'Map of this page: 4 items, 29 sub-items, 2 sub-sub-items', await label())
+await p.click(depthButton)
+await showing(3)
 
 // Tight rows: every bead stays clear of every other, and inside the drawing
 await p.goto(BASE + '/g/big')
@@ -167,6 +199,16 @@ const crumb = await m.locator('.breadcrumb--footer .crumb-col').last().boundingB
 check('phone: a crowded page\'s map fits on the breadcrumb\'s row', wideMap.x >= crumb.x + crumb.width && wideMap.x + wideMap.width <= 390 && Math.abs(wideMap.y + wideMap.height / 2 - (crumb.y + crumb.height / 2)) < wideMap.height / 2,
   `${Math.round(wideMap.x)}..${Math.round(wideMap.x + wideMap.width)} crumb ends ${Math.round(crumb.x + crumb.width)}`)
 check('phone: no sideways scroll', await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+// The phone's depth button is in the compose row at the bottom; the footer map follows it too.
+await m.goto(BASE + '/g/gm')
+await m.waitForSelector('.item-title')
+const footerMap = '.breadcrumb--footer .graph-map'
+const footerLabel = () => m.locator(footerMap).getAttribute('aria-label')
+check('phone: three levels draw the sub-sub-items', (await footerLabel()) === 'Map of this page: 3 items, 3 sub-items, 7 sub-sub-items' && (await m.locator(`${footerMap} circle`).count()) === 3, await footerLabel())
+await m.locator('.agent-chat-view-buttons .depth-toggle').tap()
+await m.waitForSelector('.agent-chat-view-buttons .depth-toggle:text-is("2")')
+await shot(m, 'graph-map-phone-two-levels.png')
+check('phone: two levels leave them off the map', (await footerLabel()) === 'Map of this page: 3 items, 3 sub-items' && (await m.locator(`${footerMap} circle`).count()) === 0, await footerLabel())
 
 check('no page errors', !errors.length, errors.join(' | '))
 await done(browser)

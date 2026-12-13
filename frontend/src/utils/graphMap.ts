@@ -77,8 +77,8 @@ function prongsOf(subs: number[]): Prong[] {
 
 /**
  * `items` lists the page's items in order; each is the list of its sub-items,
- * given as how many sub-sub-items that sub-item has. Returns null for an
- * empty page.
+ * given as how many sub-sub-items that sub-item has (a page that shows only
+ * two levels gives every sub-item as 0). Returns null for an empty page.
  */
 export function graphMapGlyph(items: number[][]): MapGlyph | null {
   if (!items.length) return null
