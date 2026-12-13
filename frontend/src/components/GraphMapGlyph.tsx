@@ -33,9 +33,10 @@ export default function GraphMapGlyph({ items, keys }: { items: Record<string, S
       aria-label={label}
     >
       <title>{label}</title>
-      <g fill="none" stroke="currentColor" strokeWidth={glyph.lineWidth} strokeLinecap="round">
+      <g fill="none" stroke="currentColor" strokeWidth={glyph.lineWidth} strokeLinecap="round" strokeLinejoin="round">
         {glyph.lines.map((l, i) => <line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />)}
         {glyph.forks.map((d, i) => <path key={i} d={d} />)}
+        {glyph.hollows.map((d, i) => <path key={`h${i}`} d={d} strokeWidth={glyph.hollowWidth} />)}
         {glyph.rings.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={c.r} strokeWidth={c.width} />)}
         {glyph.beads.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={c.r} fill="currentColor" stroke="none" />)}
       </g>
