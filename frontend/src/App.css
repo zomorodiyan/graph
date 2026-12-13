@@ -257,6 +257,19 @@
   height: 3.5px;
 }
 
+/* Map of the page (GraphMapGlyph.tsx), at the right end of the breadcrumb
+   row: the top right of the page at >=32rem, and on phones the end of the
+   item list, just above the search box. The negative margin lets it stand
+   a little taller than the row without making the row taller. */
+.graph-map {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.25rem 0 -0.25rem auto;
+  align-self: center;
+  color: var(--text-secondary);
+}
+
 .section {
   position: relative;
   display: flex;
