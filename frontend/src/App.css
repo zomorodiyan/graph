@@ -259,12 +259,17 @@
 
 /* Map of the page (GraphMapGlyph.tsx), at the right end of the breadcrumb
    row: the top right of the page at >=32rem, and on phones the end of the
-   item list, just above the search box. The negative margin lets it stand
-   a little taller than the row without making the row taller. */
+   item list, just above the search box. It grows upward from a baseline, so
+   it is wider than it is tall, and its size follows its content at a fixed
+   scale: --map-unit is one unit of the drawing, which spans up to 116 units
+   across (--map-w and --map-h are the drawing's own size, set by the
+   component). The negative margin lets it stand a little taller than the row
+   without making the row taller. */
 .graph-map {
+  --map-unit: 0.034rem;
   flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: calc(var(--map-w) * var(--map-unit));
+  height: calc(var(--map-h) * var(--map-unit));
   margin: -0.25rem 0 -0.25rem auto;
   align-self: center;
   color: var(--text-secondary);

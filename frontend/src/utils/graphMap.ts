@@ -1,22 +1,23 @@
 // Geometry of the graph map glyph (see components/GraphMapGlyph.tsx): a tiny
-// picture of the three levels on the current page, drawn in a 120x120 box.
+// picture of the three levels on the current page.
 //
-//   - each item is a stem that forks into one line per sub-item
-//   - sub-sub-items are beads on the thread that runs on from a sub-item
-//   - five sub-sub-items are drawn as one ring, so 13 is two rings and three beads
-//   - the glyph stays square: with more rows than fit, the rows move closer and
-//     the lines and beads get finer
-//   - once the rows are too close for beads to sit one above another, every
-//     other string starts half a step later, so the beads slot between each other
+// It grows upward from a baseline, like a row of small trees:
+//   - items run left to right, in the page's order
+//   - each item is a stem that rises and forks into one line per sub-item
+//   - sub-sub-items are beads on the thread that rises on from a sub-item, and
+//     five of them are drawn as one ring, so 13 is two rings and three beads
+//   - with more rows than fit, the rows move closer and the lines and beads
+//     get finer, so the drawing never spans more than SPAN units across
+//   - once the rows are too close for beads to sit side by side, every other
+//     string starts half a step higher, so the beads slot between each other
 
 export interface MapGlyph {
+  /** The area the drawing fills, in its own units: the SVG's viewBox. */
+  box: { x: number; y: number; width: number; height: number }
   lineWidth: number
-  /** Shift that centres the drawing in the 120x120 box. */
-  dx: number
-  dy: number
   /** Straight segments: stems, and the threads under the beads. */
   lines: { x1: number; y1: number; x2: number; y2: number }[]
-  /** Curved links from a stem's end to a sub-item, as SVG path data. */
+  /** Curved links from a stem's top to a sub-item, as SVG path data. */
   forks: string[]
   /** One sub-sub-item each. */
   beads: { x: number; y: number; r: number }[]
@@ -24,15 +25,16 @@ export interface MapGlyph {
   rings: { x: number; y: number; r: number; width: number }[]
 }
 
-const BOX = 120
-const SPAN = 116            // drawing height and width inside the box
+const SPAN = 116            // the most a drawing spans across, and about the most it rises
 const PITCH = SPAN / 20.5   // normal distance between sub-item rows
-const STEM_X = 10           // where every stem starts
-const FORK_X = 32           // where a stem forks
-const SUB_X = 62            // where a sub-item's line ends and its thread begins
-const FIRST = 8.5           // from SUB_X to the first bead
+const PAD = 1               // room round the drawing, so edges are not clipped
+// How far up from the baseline each part sits:
+const STEM = 10             // where every stem starts
+const FORK = 32             // where a stem forks
+const SUB = 62              // where a sub-item's line ends and its thread begins
+const FIRST = 8.5           // from SUB to the first bead
 const STEP = 8.5            // bead to bead, when there is room
-const HALF = STEP / 2       // how much later a staggered string starts
+const HALF = STEP / 2       // how much higher a staggered string starts
 const BEAD = 2.4            // bead radius at normal pitch
 const PER_RING = 5
 
@@ -64,59 +66,66 @@ export function graphMapGlyph(items: number[][]): MapGlyph | null {
     tight ? (Math.hypot(HALF, pitch) - 0.4) / 2 : pitch / 2 - 0.15,
   )
 
-  const glyph: MapGlyph = { lineWidth: round(lineWidth), dx: 0, dy: 0, lines: [], forks: [], beads: [], rings: [] }
-  // Extent of everything drawn, for centring.
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-  const cover = (x: number, y: number, r: number) => {
-    minX = Math.min(minX, x - r); maxX = Math.max(maxX, x + r)
-    minY = Math.min(minY, y - r); maxY = Math.max(maxY, y + r)
+  const glyph: MapGlyph = {
+    box: { x: 0, y: 0, width: 0, height: 0 },
+    lineWidth: round(lineWidth), lines: [], forks: [], beads: [], rings: [],
   }
-  const segment = (x1: number, y: number, x2: number) => {
-    glyph.lines.push({ x1: round(x1), y1: round(y), x2: round(x2), y2: round(y) })
-    cover(x1, y, lineWidth / 2); cover(x2, y, lineWidth / 2)
+  // Everything below is placed by `depth` (how far up from the baseline) and
+  // `across` (how far along it, left to right). On the page that is the point
+  // (across, -depth), since y grows downward.
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  const cover = (depth: number, across: number, r: number) => {
+    minX = Math.min(minX, across - r); maxX = Math.max(maxX, across + r)
+    minY = Math.min(minY, -depth - r); maxY = Math.max(maxY, -depth + r)
+  }
+  const segment = (across: number, from: number, to: number) => {
+    glyph.lines.push({ x1: round(across), y1: round(-from), x2: round(across), y2: round(-to) })
+    cover(from, across, lineWidth / 2); cover(to, across, lineWidth / 2)
   }
 
-  const mid = (FORK_X + SUB_X) / 2
-  let top = 2
-  // Counts sub-items down the whole glyph, so the stagger carries on from one
-  // item to the next.
+  const mid = (FORK + SUB) / 2
+  let left = 0
+  // Counts sub-items along the whole glyph, so the stagger carries on from
+  // one item to the next.
   let row = 0
   items.forEach((subs, i) => {
-    const stemY = top + (heights[i] * pitch) / 2
-    segment(STEM_X, stemY, FORK_X)
+    const stemAt = left + (heights[i] * pitch) / 2
+    segment(stemAt, STEM, FORK)
     subs.forEach((count, j) => {
-      const y = top + ((heights[i] - subs.length) / 2 + j + 0.5) * pitch
-      glyph.forks.push(`M${round(FORK_X)} ${round(stemY)}C${round(mid)} ${round(stemY)} ${round(mid)} ${round(y)} ${round(SUB_X)} ${round(y)}`)
-      cover(SUB_X, y, lineWidth / 2)
+      const across = left + ((heights[i] - subs.length) / 2 + j + 0.5) * pitch
+      glyph.forks.push(`M${round(stemAt)} ${round(-FORK)}C${round(stemAt)} ${round(-mid)} ${round(across)} ${round(-mid)} ${round(across)} ${round(-SUB)}`)
+      cover(SUB, across, lineWidth / 2)
       const offset = tight && row++ % 2 ? HALF : 0
       const ringCount = Math.floor(count / PER_RING)
       const marks = ringCount + (count % PER_RING)
       if (!marks) return
-      // A string longer than the box packs its marks closer.
-      const step = marks > 1 ? Math.min(STEP, (SPAN - SUB_X - FIRST - offset - bead) / (marks - 1)) : STEP
-      let from = SUB_X
+      // A string longer than the glyph can rise packs its marks closer.
+      const step = marks > 1 ? Math.min(STEP, (SPAN - SUB - FIRST - offset - bead) / (marks - 1)) : STEP
+      let from = SUB
       for (let m = 0; m < marks; m++) {
-        const x = SUB_X + FIRST + offset + m * step
+        const depth = SUB + FIRST + offset + m * step
         if (m < ringCount) {
           const r = Math.min(ringMax, step * 0.48)
           const width = Math.max(0.5, Math.min(1.2, r * 0.5))
-          segment(from, y, x - r)
-          from = x + r
-          glyph.rings.push({ x: round(x), y: round(y), r: round(r - width / 2), width: round(width) })
-          cover(x, y, r)
+          segment(across, from, depth - r)
+          from = depth + r
+          glyph.rings.push({ x: round(across), y: round(-depth), r: round(r - width / 2), width: round(width) })
+          cover(depth, across, r)
         } else {
           const r = Math.min(bead, step * 0.45)
-          segment(from, y, x)
-          from = x
-          glyph.beads.push({ x: round(x), y: round(y), r: round(r) })
-          cover(x, y, r)
+          segment(across, from, depth)
+          from = depth
+          glyph.beads.push({ x: round(across), y: round(-depth), r: round(r) })
+          cover(depth, across, r)
         }
       }
     })
-    top += (heights[i] + 0.5) * pitch
+    left += (heights[i] + 0.5) * pitch
   })
 
-  glyph.dx = round(BOX / 2 - (minX + maxX) / 2)
-  glyph.dy = round(BOX / 2 - (minY + maxY) / 2)
+  glyph.box = {
+    x: round(minX - PAD), y: round(minY - PAD),
+    width: round(maxX - minX + 2 * PAD), height: round(maxY - minY + 2 * PAD),
+  }
   return glyph
 }

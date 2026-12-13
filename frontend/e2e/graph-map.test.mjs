@@ -1,7 +1,8 @@
-// The map glyph at the right end of the breadcrumb row: one fork line per
-// sub-item, a bead per sub-sub-item, a ring per five; it follows the page and
-// its edits, staggers its beads when rows are tight, and shows in the header
-// on wide screens and at the end of the list on phones.
+// The map glyph at the right end of the breadcrumb row: it grows upward from a
+// baseline with the items left to right, one fork line per sub-item, a bead per
+// sub-sub-item and a ring per five; it follows the page and its edits,
+// staggers its beads when rows are tight, and shows in the header on wide
+// screens and at the end of the list on phones.
 import { BASE, check, done, launch, shot, seed } from './helpers.mjs'
 
 const leaf = t => ({ title: t, children: {} })
@@ -12,7 +13,7 @@ const gm = {
   gamma: { title: 'Gamma', children: { g1: leaf('G1') } },
 }
 // Thirteen items with up to five sub-items each: too many rows for beads to
-// sit one above another.
+// sit side by side.
 const subCounts = [2, 5, 1, 0, 3, 4, 2, 0, 3, 1, 4, 2, 3]
 const big = Object.fromEntries(subCounts.map((n, i) => [`i${i}`, {
   title: `Item ${i}`,
@@ -44,6 +45,18 @@ const box = await p.locator(map).boundingBox()
 const buttons = await p.locator('.graph-header-buttons').boundingBox()
 check('sits at the right end of the breadcrumb, before the buttons', box.x > 600 && box.x + box.width <= buttons.x + 1, `${Math.round(box.x)} ${Math.round(buttons.x)}`)
 
+// Grows upward from a baseline, items left to right: the stems stand on one
+// line, in the page's order, and everything else is above them.
+const stems = await p.locator(map).evaluate(svg => {
+  const lines = [...svg.querySelectorAll('line')].map(l => ({ x: +l.getAttribute('x1'), y1: +l.getAttribute('y1'), y2: +l.getAttribute('y2') }))
+  const baseline = Math.max(...lines.map(l => l.y1))
+  const stems = lines.filter(l => l.y1 === baseline && l.y2 < l.y1)
+  const marks = [...svg.querySelectorAll('circle')].map(c => +c.getAttribute('cy'))
+  return { xs: stems.map(s => s.x), above: marks.every(y => y < baseline) }
+})
+check('one stem per item, left to right in the page\'s order', stems.xs.length === 3 && stems.xs[0] < stems.xs[1] && stems.xs[1] < stems.xs[2], JSON.stringify(stems.xs))
+check('beads and rings stand above the stems', stems.above)
+
 // Follows an edit: right-click selects Beta, the toolbar adds a sub-item
 await p.locator('.item-title', { hasText: /^Beta/ }).first().click({ button: 'right', position: { x: 4, y: 6 } })
 await p.click('.graph-header-buttons .addsub-toggle')
@@ -60,23 +73,28 @@ await p.waitForSelector('.item-title')
 check('follows the page', (await label()) === 'Map of this page: 2 items, 7 sub-items, 0 sub-sub-items', await label())
 check('no beads two levels down', (await count(beads)) === 0 && (await count(rings)) === 0)
 
-// Tight rows: every bead stays clear of every other, and inside the box
+// Tight rows: every bead stays clear of every other, and inside the drawing
 await p.goto(BASE + '/g/big')
 await p.waitForSelector('.item-title')
+const bigBox = await p.locator(map).boundingBox()
+check('a crowded page is wider than it is tall', bigBox.width > bigBox.height, `${Math.round(bigBox.width)}x${Math.round(bigBox.height)}`)
+check('and larger than the old 44px square', bigBox.width >= 56, String(Math.round(bigBox.width)))
+const header = await p.locator('.graph-header').boundingBox()
+check('without making the header much taller', header.height <= 90, String(Math.round(header.height)))
 const tight = await p.locator(map).evaluate(svg => {
-  const shift = svg.querySelector('g').getAttribute('transform').match(/-?[\d.]+/g).map(Number)
+  const [vx, vy, vw, vh] = svg.getAttribute('viewBox').split(' ').map(Number)
   const dots = [...svg.querySelectorAll('circle[fill="currentColor"]')].map(c => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') }))
   let overlaps = 0
   for (let a = 0; a < dots.length; a++) for (let b = a + 1; b < dots.length; b++) {
     if (Math.hypot(dots[a].x - dots[b].x, dots[a].y - dots[b].y) < dots[a].r + dots[b].r - 0.15) overlaps++
   }
-  const firstX = new Set(dots.map(d => d.x)).size
-  const inside = dots.every(d => d.x + shift[0] - d.r >= 0 && d.x + shift[0] + d.r <= 120 && d.y + shift[1] - d.r >= 0 && d.y + shift[1] + d.r <= 120)
-  return { n: dots.length, overlaps, firstX, inside, r: Math.max(...dots.map(d => d.r)) }
+  const heights = new Set(dots.map(d => d.y)).size
+  const inside = dots.every(d => d.x - d.r >= vx && d.x + d.r <= vx + vw && d.y - d.r >= vy && d.y + d.r <= vy + vh)
+  return { n: dots.length, overlaps, heights, inside, r: Math.max(...dots.map(d => d.r)) }
 })
 check('a crowded page keeps its beads apart', tight.n > 20 && tight.overlaps === 0, JSON.stringify(tight))
-check('by starting every other string half a step later', tight.firstX > 4, String(tight.firstX))
-check('and keeps them inside the box', tight.inside)
+check('by starting every other string half a step higher', tight.heights > 4, String(tight.heights))
+check('and keeps them inside the drawing', tight.inside)
 check('beads stay close to full size', tight.r >= 1.9, String(tight.r))
 
 // Phone: the footer breadcrumb carries it, at the end of the list
