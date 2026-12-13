@@ -25,6 +25,7 @@ import BudgetPanel, { useBudgetPanel } from './graph/BudgetPanel'
 import BodyPanel, { useBodyPanel } from './graph/BodyPanel'
 import SyncBanner from '../components/SyncBanner'
 import GraphHistory from '../components/GraphHistory'
+import GraphMapGlyph from '../components/GraphMapGlyph'
 
 // True on touch-primary devices (no on-screen keyboard problem on desktop,
 // so only mobile needs the item-stays-in-place + bottom-sheet editing pattern —
@@ -431,6 +432,9 @@ function GraphView() {
   }
 
   const breadcrumb = buildBreadcrumb(structure, graphs, graphName, path, buildPath)
+  // Tiny map of this page's three levels, at the right end of the breadcrumb
+  // row (see GraphMapGlyph.tsx).
+  const mapGlyph = <GraphMapGlyph items={displayItems} keys={levelOneKeys} />
 
   // "C" — copies the current selection (highlighted items), reusing the
   // same markdown-outline clipboard format Paste already reads.
@@ -607,7 +611,7 @@ function GraphView() {
       {!inlineEdit && !subCreate && (
         // Sticks to the top while something is selected, so its buttons stay in reach.
         <div className={`graph-header${userHighlights.length || agentDeletePending.length ? ' graph-header--sticky' : ''}`}>
-          <BreadcrumbNav crumbs={breadcrumb} variant="header" levelOneCount={levelOneKeys.length} />
+          <BreadcrumbNav crumbs={breadcrumb} variant="header" trailing={mapGlyph} />
           {/* Hidden below 32rem via CSS — mobile gets these from AgentChat's
               own compose-row copies instead (same shared state either way,
               see useViewOptions.ts). */}
@@ -761,7 +765,7 @@ function GraphView() {
         {/* Mobile-only breadcrumb, at the very end of the item list — see
             the comment on the header copy above. Hidden at >=32rem via CSS
             (.breadcrumb--footer), where the header copy is the only one. */}
-        {!inlineEdit && !subCreate && <BreadcrumbNav crumbs={breadcrumb} variant="footer" levelOneCount={levelOneKeys.length} />}
+        {!inlineEdit && !subCreate && <BreadcrumbNav crumbs={breadcrumb} variant="footer" trailing={mapGlyph} />}
         {/* Search / tag panel — last on the page, so on phones its input sits
             just above the bottom bar. Saving an edit from its results resets
             the local snapshot above so the page shows it too. */}

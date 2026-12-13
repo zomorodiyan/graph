@@ -1,3 +1,4 @@
+import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Structure, GraphInfo } from '@api'
 import { getItemByPath } from '../../hooks/useGraph'
@@ -40,9 +41,8 @@ export function buildBreadcrumb(
   // name's dots show where the first path segment sits among the graph's
   // own top-level items, not a (meaningless) sibling count for the graph
   // name itself. This leaves the LAST crumb — the current item — with no
-  // sibling dots via this mechanism; it gets renderViewPositionDots
-  // instead (see BreadcrumbNav), a different kind of dot row entirely: how
-  // many level-1 items are in the CURRENT list.
+  // dots: what is on the current page is the map glyph's job (see
+  // GraphMapGlyph.tsx).
   let siblingContainer = structure?.structure ?? {}
   for (const part of parts) {
     const siblingKeys = Object.keys(siblingContainer)
@@ -82,22 +82,11 @@ function SiblingDots({ count, index }: { count?: number; index?: number }) {
   )
 }
 
-// Dot row under the LAST breadcrumb crumb (the current item/list) — one dot
-// per level-1 item actually in view here. Static (plain gray, no accent) —
-// deliberately not tracking/highlighting scroll position; just a count.
-function ViewPositionDots({ count }: { count: number }) {
-  if (count <= 1) return null
-  return (
-    <span className="dot-cluster">
-      {Array.from({ length: count }, (_, k) => <span key={k} />)}
-    </span>
-  )
-}
-
 // Rendered twice by GraphView — a header copy (>=32rem, top of the page) and
 // a footer copy (mobile, end of the item list); each is hidden via CSS at
 // the other's breakpoint (.breadcrumb--header/.breadcrumb--footer).
-export function BreadcrumbNav({ crumbs, variant, levelOneCount }: { crumbs: BreadcrumbCrumb[]; variant: 'header' | 'footer'; levelOneCount: number }) {
+// `trailing` sits at the row's right end (the page's map glyph).
+export function BreadcrumbNav({ crumbs, variant, trailing }: { crumbs: BreadcrumbCrumb[]; variant: 'header' | 'footer'; trailing?: ReactNode }) {
   return (
     <nav className={`breadcrumb breadcrumb--${variant}`}>
       {crumbs.flatMap((crumb, i) => {
@@ -108,11 +97,11 @@ export function BreadcrumbNav({ crumbs, variant, levelOneCount }: { crumbs: Brea
           <span key={crumb.path} className="crumb-col">
             {last ? <span>{crumb.label}</span> : <Link to={crumb.path}>{crumb.label}</Link>}
             <SiblingDots count={crumb.siblingCount} index={crumb.siblingIndex} />
-            {last && <ViewPositionDots count={levelOneCount} />}
           </span>,
         )
         return els
       })}
+      {trailing}
     </nav>
   )
 }

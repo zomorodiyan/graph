@@ -1,0 +1,41 @@
+import { useMemo } from 'react'
+import { StructureItem } from '@api'
+import { graphMapGlyph } from '../utils/graphMap'
+
+// A tiny, single-colour map of the page: its items, their sub-items and the
+// sub-sub-items under those, whatever depth the page itself is showing (see
+// utils/graphMap.ts for how it is drawn). `keys` gives the items' order.
+export default function GraphMapGlyph({ items, keys }: { items: Record<string, StructureItem>; keys: string[] }) {
+  // Only the counts matter, so the drawing is rebuilt only when they change.
+  const shape = keys.map(key =>
+    Object.values(items[key]?.children ?? {}).map(sub => Object.keys(sub.children ?? {}).length).join(','),
+  ).join(';')
+  const { glyph, label } = useMemo(() => {
+    const counts = keys.length ? shape.split(';').map(subs => (subs ? subs.split(',').map(Number) : [])) : []
+    const subItems = counts.reduce((n, subs) => n + subs.length, 0)
+    const subSubItems = counts.reduce((n, subs) => n + subs.reduce((a, b) => a + b, 0), 0)
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+    return {
+      glyph: graphMapGlyph(counts),
+      label: `Map of this page: ${plural(counts.length, 'item')}, ${plural(subItems, 'sub-item')}, ${plural(subSubItems, 'sub-sub-item')}`,
+    }
+  }, [shape, keys.length])
+  if (!glyph) return null
+  return (
+    <svg className="graph-map" viewBox="0 0 120 120" role="img" aria-label={label}>
+      <title>{label}</title>
+      <g
+        transform={`translate(${glyph.dx} ${glyph.dy})`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={glyph.lineWidth}
+        strokeLinecap="round"
+      >
+        {glyph.lines.map((l, i) => <line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />)}
+        {glyph.forks.map((d, i) => <path key={i} d={d} />)}
+        {glyph.rings.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={c.r} strokeWidth={c.width} />)}
+        {glyph.beads.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={c.r} fill="currentColor" stroke="none" />)}
+      </g>
+    </svg>
+  )
+}
